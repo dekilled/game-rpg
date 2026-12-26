@@ -3,7 +3,7 @@ import { T, G, V, clamp, lerp, damp, dampAng, angDiff, fwd, yawOf, rnd } from '.
 import { I, initInput, layout, view, clearInput } from './input.js';
 import { buildWorld, updateWorld, floorAt, ground, blocked, rings } from './world.js';
 import { initFx, updateFx, startAudio, windSound, snd } from './fx.js';
-import { Player, ABRE, folAt, tetoAt } from './player.js';
+import { Player, ABRE, folAt, tetoAt, maxAt } from './player.js';
 import { Enemy, updateShots, clearAll } from './enemies.js';
 
 const $ = id => document.getElementById(id);
@@ -75,7 +75,9 @@ const ACTION = { ground: ['Saltar', 'Decolar'], fall: ['Abrir asas', 'Voar'], ho
 function updateHud(dt) {
   const bar = (k, v) => set(k, Math.round(v), n => $(k).style.transform = `scaleX(${n / 100})`);
   bar('hp', P.hp); bar('fol', P.fol / P.folMax * 100); set('folw', P.folMax, v => $('fol').parentElement.style.width = Math.min(100, 40 + v * .43) + '%'); set('alto', P.alto, v => $('voo').classList.toggle('teto', v));
-  set('nv', G.mode === 'treino' ? 'Treino: tudo liberado' : `Nível ${G.nivel}`, v => $('nivel').firstElementChild.textContent = v); set('xp', G.mode === 'treino' ? 0 : G.xp / precisa(), v => $('xp').style.transform = `scaleX(${v})`); bar('foco', P.foco); set('cheio', P.foco >= 100, v => $('bEspecial').classList.toggle('cheio', v));
+  set('nv', G.mode === 'treino' ? '' : `Nível ${G.nivel}`, v => { $('nvT').textContent = v; $('nvT').hidden = $('xp').parentElement.hidden = !v; }); set('xp', G.xp / precisa(), v => $('xp').style.transform = `scaleX(${v})`);
+  set('vn', G.voo, v => $('vooT').textContent = `Voo ${v}`); set('vx', G.voo >= 10 ? 1 : Math.round(G.vxp / precisaVoo() * 50) / 50, v => $('vxp').style.transform = `scaleX(${v})`);
+  const ma = P.act?.k === 'manobra' && P.mode === 'fly' && P.act.dir ? P.act : null; set('guia', ma ? ma.dir : '', v => $('guia').className = v); set('firme', !!ma && P.segura(ma), v => $('guia').parentElement.classList.toggle('firme', v)); bar('foco', P.foco); set('cheio', P.foco >= 100, v => $('bEspecial').classList.toggle('cheio', v));
   set('mode', P.mode, v => { $('lAsa').textContent = ACTION[v][0]; $('lVoo').textContent = ACTION[v][1]; $('bVoo').classList.toggle('ativo', v === 'fly'); $('voo').classList.toggle('on', v !== 'ground'); $('bDescer').classList.toggle('some', v === 'ground'); });
   set('estol', P.mode === 'fly' ? P.aviso : 0, v => { $('estol').className = 'hud' + (v ? ' on' : '') + (v === 1 ? ' leve' : ''); $('bAsa').classList.toggle('pulsa', v > 0); if (v) $('estolT').textContent = ['', 'Subindo sem força', 'Vai perder sustentação!', 'Caindo: ganhando velocidade'][v]; });
   if (P.aviso) $('estolB').style.transform = `scaleX(${P.aviso === 3 ? 0 : P.aviso === 1 ? 1 : 1 - P.stall})`;
@@ -101,16 +103,25 @@ function updateHud(dt) {
 }
 
 // ---------- evolução ----------
-Object.assign(G, load('evolucao'));
-const NOMES = { mortal: 'mortal', looping: 'looping', reversao: 'reversão' }, precisa = () => 80 + 60 * (G.nivel - 1);
-G.ganhaXp = n => {
-  if (G.mode !== 'combate') return; G.xp += n; let subiu = false;
-  while (G.nivel < 10 && G.xp >= precisa()) { G.xp -= precisa(); G.nivel++; subiu = true; }
-  if (G.nivel >= 10) G.xp = 0; save('evolucao', { nivel: G.nivel, xp: G.xp }); if (!subiu) return;
-  P.fol = P.folMax; P.hp = 100; snd('perfeita'); const nova = Object.keys(ABRE).find(k => ABRE[k] === G.nivel);
-  $('subiuT').textContent = `Nível ${G.nivel}`; $('subiuD').textContent = `Fôlego ${folAt(G.nivel)} · voa até ${tetoAt(G.nivel)} m${nova ? ` · ${NOMES[nova]} liberado`.replace('reversão liberado', 'reversão liberada') : ''}`;
+{ const e = load('evolucao'); if (e) Object.assign(G, { voo: e.nivel, vxp: 0 }, e); } // quem já tinha nível começa o voo no mesmo ponto
+const NOMES = { mortal: 'mortal liberado', looping: 'looping liberado', reversao: 'reversão liberada' }, precisa = () => 80 + 60 * (G.nivel - 1), precisaVoo = () => 45 + 25 * (G.voo - 1);
+const guarda = () => save('evolucao', { nivel: G.nivel, xp: G.xp, voo: G.voo, vxp: G.vxp });
+function cartao(titulo, extra) {
+  const n = (G.nivel + G.voo) / 2; if (G.mode === 'combate') { P.fol = P.folMax; P.hp = 100; } snd('perfeita'); guarda();
+  $('subiuT').textContent = titulo; $('subiuD').textContent = `Fôlego ${folAt(n)} · altura ${tetoAt(n)} m · até ${Math.round(maxAt(n) * 3.6)} km/h${extra ? ' · ' + extra : ''}`;
   $('subiu').classList.add('on'); clearTimeout(subiuT); subiuT = setTimeout(() => $('subiu').classList.remove('on'), 3200);
+}
+G.ganhaXp = n => {
+  if (G.mode !== 'combate' || G.nivel >= 10) return; G.xp += n; let subiu = false;
+  while (G.nivel < 10 && G.xp >= precisa()) { G.xp -= precisa(); G.nivel++; subiu = true; }
+  if (G.nivel >= 10) G.xp = 0; if (subiu) cartao(`Nível ${G.nivel}`); else guarda();
 };
+// Voar ensina a voar: tempo no ar, anéis e acrobacias limpas, no treino também.
+G.ganhaVoo = n => {
+  if (G.mode === 'menu' || G.voo >= 10) return; G.vxp += n; if (G.vxp < precisaVoo()) return;
+  G.vxp -= precisaVoo(); G.voo++; if (G.voo >= 10) G.vxp = 0; cartao(`Voo nível ${G.voo}`, NOMES[Object.keys(ABRE).find(k => ABRE[k] === G.voo)]);
+};
+setInterval(() => { if (G.mode !== 'menu' && !G.paused) guarda(); }, 5000);
 let subiuT;
 
 // ---------- modos ----------
@@ -119,10 +130,10 @@ const LESSONS = [
   ['decola', 'Decole', 'Segure o botão SALTAR até ela subir para o céu.'],
   ['voo', 'Voe rápido', 'Toque em VOAR. O direcional passa a inclinar, subir e mergulhar.'],
   ['pousa', 'Pouse em pé', 'Segure DESCER até ela tocar o chão. Funciona voando ou pairando.'],
-  ['anel', 'Passe por 3 anéis de vento', 'Decole e voe de novo. Toque em IMPULSO para uma batida forte, ou segure para acelerar.', 3],
-  ['tonneau', 'Tonneau', 'Voando, deslize o botão ESQUIVA para um lado.'],
-  ['looping', 'Looping', 'Voando, deslize ESQUIVA para cima.'],
-  ['reversao', 'Reversão', 'Voando, deslize ESQUIVA para baixo: ela vira e volta na direção contrária.'],
+  ['anel', 'Passe por 3 anéis de vento', 'Decole e voe de novo. IMPULSO mirando para cima dá altura, mirando para a frente dá velocidade.', 3],
+  ['tonneau_ok', 'Tonneau limpo', 'Voando, deslize ESQUIVA para um lado e segure o direcional para o mesmo lado até terminar.'],
+  ['looping_ok', 'Looping limpo', 'Voando com velocidade, deslize ESQUIVA para cima e segure o direcional para cima até completar.'],
+  ['reversao_ok', 'Reversão limpa', 'Voando, deslize ESQUIVA para baixo e segure o direcional para baixo. Ela volta na direção contrária.'],
   ['rasante', 'Ataque rasante', 'Voe na direção de um balão e toque em ATACAR ao passar. Mais velocidade, mais dano.'],
   ['comboaereo', 'Combo no ar', 'Toque em PAIRAR, chegue perto de um balão e acerte 4 golpes seguidos. O último joga para o chão.'],
   ['meteoro', 'Meteoro', 'Pairando, segure ATACAR e mire a queda com o direcional. Quanto mais alto, mais forte.'],
@@ -180,7 +191,7 @@ function start(mode, from = 0) {
   cam.yaw = 0; cam.pitch = .18; cam.look.copy(P.c); I.lookT = -9; spawnT = 0; lesson = from; waveN = from; waveT = 2.5;
   $('licao').hidden = true; $('onda').textContent = mode === 'treino' ? 'Treino' : ''; if (mode === 'treino') showLesson(); panel(null); resize();
 }
-function menu() { clearAll(); P.reset(); P.p.set(0, 9, -8); P.mode = 'hover'; P.yaw = .25; G.mode = 'menu'; panel('inicio'); $('rec').textContent = load('recorde') ? `Nível ${G.nivel} · recorde: onda ${load('recorde')}` : ''; resize(); }
+function menu() { clearAll(); P.reset(); P.p.set(0, 9, -8); P.mode = 'hover'; P.yaw = .25; G.mode = 'menu'; panel('inicio'); $('rec').textContent = load('recorde') ? `Nível ${G.nivel} · voo ${G.voo} · recorde: onda ${load('recorde')}` : ''; resize(); }
 async function full() {
   if (!matchMedia('(pointer:coarse)').matches) return;
   try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { /* o giro por CSS cobre este caso */ }
@@ -193,7 +204,7 @@ const VELS = { calma: 'Calma', media: 'Média', rapida: 'Rápida' };
 $('velocidade').onclick = () => { const k = Object.keys(VELS); G.opt.vel = k[(k.indexOf(G.opt.vel) + 1) % 3]; save('opt', G.opt); showVel(); };
 const showVel = () => $('velocidade').textContent = VELS[G.opt.vel]; showVel();
 let certeza = 0;
-$('zerar').onclick = () => { if (Date.now() - certeza > 3000) { certeza = Date.now(); $('zerar').textContent = 'Toque de novo'; setTimeout(() => $('zerar').textContent = 'Zerar', 3000); return; } certeza = 0; G.nivel = 1; G.xp = 0; save('evolucao', { nivel: 1, xp: 0 }); P.fol = Math.min(P.fol, P.folMax); $('zerar').textContent = 'Zerado'; };
+$('zerar').onclick = () => { if (Date.now() - certeza > 3000) { certeza = Date.now(); $('zerar').textContent = 'Toque de novo'; setTimeout(() => $('zerar').textContent = 'Zerar', 3000); return; } certeza = 0; Object.assign(G, { nivel: 1, xp: 0, voo: 1, vxp: 0 }); guarda(); P.fol = Math.min(P.fol, P.folMax); $('zerar').textContent = 'Zerado'; };
 $('treinar').onclick = () => { start('treino'); full(); }; $('lutar').onclick = () => { start('combate'); full(); };
 // pointerdown: com outro dedo na tela o navegador não gera clique
 $('pausar').onpointerdown = e => { e.preventDefault(); panel('pausa'); }; $('pausar').onclick = () => { if (!G.paused) panel('pausa'); }; $('voltar').onclick = () => { startAudio(); panel(null); };

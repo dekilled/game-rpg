@@ -96,7 +96,7 @@ export function makeHero(scene) {
   const wing = { y: 1.2, z: .95, f: -1.25, t: .3 };
   let hairLag = 0;
   return {
-    root, lean, wings, tipA, tipB,
+    root, lean, J, wings, tipA, tipB,
     // pose: { junta: [x, y, z] }. O que faltar volta para zero.
     pose(p, k, dt) {
       for (const n of names) { const t = p[n] || [0, 0, 0], c = cur[n]; for (let i = 0; i < 3; i++) c[i] = damp(c[i], t[i], k, dt); J[n].rotation.set(...c); }
@@ -124,13 +124,47 @@ export function makeHero(scene) {
   };
 }
 
+// ---------- passada ----------
+// Cada pé segue um caminho no chão e a perna se resolve por cinemática inversa: o pé de apoio não escorrega.
+const COXA = .42, CANELA = .4, QUADRIL = .91;
+const mix = (a, b, k) => a + (b - a) * k;
+// Voo do pé, de trás para a frente: [tempo, z, altura do tornozelo]
+const ANDA = [[0, -.36, .19], [.3, -.24, .27], [.6, .08, .17], [.85, .33, .17], [1, .32, .1]];
+const CORRE = [[0, -.6, .3], [.28, -.5, .62], [.55, .02, .56], [.8, .46, .4], [1, .44, .13]];
+function caminho(keys, t) {
+  let i = 0; while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
+  const [t0, z0, y0] = keys[i], [t1, z1, y1] = keys[i + 1], q = (t - t0) / (t1 - t0);
+  const tan = (n, c) => { const a = keys[Math.max(0, n - 1)], b = keys[Math.min(keys.length - 1, n + 1)]; return (b[c] - a[c]) / (b[0] - a[0]) * (t1 - t0); };
+  const h = (a, b, c) => { const q2 = q * q, q3 = q2 * q; return a * (2 * q3 - 3 * q2 + 1) + tan(i, c) * (q3 - 2 * q2 + q) + b * (3 * q2 - 2 * q3) + tan(i + 1, c) * (q3 - q2); };
+  return [h(z0, z1, 1), h(y0, y1, 2)];
+}
+// Medidas da passada para uma velocidade: quanto o apoio dura e quantos ciclos por segundo.
+export function gait(sp) {
+  const r = Math.min(1, Math.max(0, (sp - 2.2) / 4.6)), apoio = mix(.6, .3, r), passo = mix(.68, 1.04, r);
+  return { r, apoio, hz: Math.max(.55, sp * apoio / passo) };
+}
+// u: fase do ciclo (0 = pé direito toca o chão), fw: 1 para a frente, -1 de ré, lado: passo lateral
+export function passada(u, sp, fw, lado) {
+  const { r, apoio } = gait(sp), amp = Math.min(1, sp / 1.6), c = Math.cos(u * 6.283), dip = mix(.014, .085, r) + mix(.01, .04, r) * Math.cos((u * 2 - apoio) * 6.283), pose = {};
+  for (const [k, off, s] of [['R', 0, -1], ['L', .5, 1]]) {
+    const p = (u + off) % 1; let z, y, pe;
+    if (p < apoio) { const q = p / apoio; z = mix(mix(.32, .44, r), mix(-.36, -.6, r), q); y = mix(mix(.1, .13, r), .09, Math.min(1, q * 4)) + mix(.1, .21, r) * Math.max(0, q - .5) ** 2 * 4; pe = -.22 * Math.max(0, 1 - q * 4) + mix(.5, .85, r) * Math.max(0, q - .5) * 2; }
+    else { const q = (p - apoio) / (1 - apoio), a = caminho(ANDA, q), b = caminho(CORRE, q); z = mix(a[0], b[0], r); y = mix(a[1], b[1], r); pe = mix(.5, .95, r) * (1 - q) ** 1.5 - .22 * q * q; }
+    z *= amp * fw; y = .09 + (y - .09) * amp;
+    const dy = QUADRIL - dip - y, D = Math.min(COXA + CANELA - .004, Math.hypot(z, dy)), acos = v => Math.acos(Math.max(-1, Math.min(1, v)));
+    const coxa = -(Math.atan2(z, dy) + acos((COXA ** 2 + D * D - CANELA ** 2) / (2 * COXA * D))), joelho = Math.PI - acos((COXA ** 2 + CANELA ** 2 - D * D) / (2 * COXA * CANELA));
+    pose['leg' + k] = [coxa, 0, s * .025 - lado * Math.cos(p * 6.283) * .45 * amp]; pose['knee' + k] = [joelho, 0, 0]; pose['foot' + k] = [pe * amp * Math.max(0, fw) - coxa - joelho, 0, 0];
+  }
+  const a = amp * Math.abs(fw);
+  // Braços e ombros contra as pernas; a espada vai baixa, para trás.
+  pose.pelvis = [0, c * .13 * a, Math.sin(u * 6.283) * .05 * a]; pose.chest = [mix(.05, .3, r) * fw, -c * mix(.16, .34, r) * a, 0]; pose.head = [-mix(.03, .24, r) * fw, c * mix(.06, .2, r) * a, 0];
+  pose.armL = [-c * mix(.5, .95, r) * a + .1, 0, .16]; pose.elbowL = [-mix(.35, 1.5, r) + c * .2 * a, 0, 0]; pose.armR = [c * mix(.35, .7, r) * a + mix(.05, .3, r), 0, -.24]; pose.elbowR = [-mix(.3, .75, r), 0, 0]; pose.handR = [mix(.6, 1.1, r), 0, 0];
+  return { pose, dip };
+}
+
 // Poses. Braço e perna: x negativo vai para a frente. Cotovelo: x negativo dobra. Joelho: x positivo dobra.
 export const POSES = {
   idle: t => ({ chest: [.02 + Math.sin(t * 2) * .02, .12, 0], head: [0, -.1, 0], armR: [-.15, 0, -.22], elbowR: [-.4, 0, 0], handR: [.5, 0, 0], armL: [.05, 0, .2], elbowL: [-.3, 0, 0], legL: [-.12, .1, .06], kneeL: [.12, 0, 0], legR: [.12, -.2, -.06], kneeR: [.12, 0, 0], footR: [-.2, 0, 0] }),
-  run: (ph, k) => { const s = Math.sin(ph), c = Math.cos(ph); return {
-    pelvis: [0, s * .12 * k, 0], chest: [.1 * k, -s * .25 * k, 0], head: [-.08 * k, s * .12, 0],
-    legL: [-s * .95 * k, 0, .02], kneeL: [.25 + Math.max(0, c) * 1.35 * k, 0, 0], legR: [s * .95 * k, 0, -.02], kneeR: [.25 + Math.max(0, -c) * 1.35 * k, 0, 0],
-    footL: [.2 * s, 0, 0], footR: [-.2 * s, 0, 0], armL: [s * .8 * k, 0, .15], elbowL: [-1.2 * k, 0, 0], armR: [-s * .5 * k + .25, 0, -.35], elbowR: [-.6, 0, 0], handR: [.9, 0, 0] }; },
   jump: () => ({ chest: [-.05, 0, 0], legL: [-.9, 0, .05], kneeL: [1.2, 0, 0], legR: [.15, 0, -.05], kneeR: [.5, 0, 0], footL: [.5, 0, 0], footR: [.6, 0, 0], armL: [-.5, 0, 1], elbowL: [-.4, 0, 0], armR: [.2, 0, -.9], elbowR: [-.4, 0, 0], handR: [.8, 0, 0] }),
   hover: t => { const s = Math.sin(t * 2.4) * .08; return { chest: [-.08, 0, 0], head: [-.05, 0, 0], legL: [-.55 + s, 0, .05], kneeL: [.95 - s, 0, 0], legR: [.05 - s, 0, -.05], kneeR: [.4 + s, 0, 0], footL: [.6, 0, 0], footR: [.7, 0, 0], armL: [-.3, 0, .55 + s], elbowL: [-.55, 0, 0], armR: [-.2, 0, -.55 - s], elbowR: [-.5, 0, 0], handR: [.6, 0, 0] }; },
   fly: (t, k) => ({ chest: [-.12, 0, 0], head: [-.85, 0, 0], legL: [.08 + Math.sin(t * 4) * .05, 0, .03], kneeL: [.12, 0, 0], legR: [.05 - Math.sin(t * 4) * .05, 0, -.03], kneeR: [.32, 0, 0], footL: [.9, 0, 0], footR: [.9, 0, 0], armL: [.35 - k * .1, 0, .35], elbowL: [-.2, 0, 0], armR: [.4, 0, -.3], elbowR: [-.15, 0, 0], handR: [1.4, 0, 0] }),

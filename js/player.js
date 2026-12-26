@@ -1,7 +1,7 @@
 // Mecânica da elfa: chão, salto, pairar, voo, acrobacias e golpes.
 import { T, G, V, emit, clamp, lerp, damp, dampAng, angDiff, fwd, right, yawOf, pitchOf } from './core.js';
 import { I } from './input.js';
-import { makeHero, POSES, SLASH } from './hero.js';
+import { makeHero, POSES, SLASH, gait, passada } from './hero.js';
 import { floorAt, collide, rings, WATER } from './world.js';
 import { burst, wave, snd, buzz, Trail } from './fx.js';
 import { shoot, blowShots } from './enemies.js';
@@ -17,7 +17,10 @@ const DOWN = .36;
 const stroke = p => { p -= Math.floor(p); return p < DOWN ? Math.cos(p / DOWN * Math.PI) : -Math.cos((p - DOWN) / (1 - DOWN) * Math.PI); };
 // Evolução: nível em que cada acrobacia é liberada. No treino tudo fica aberto.
 export const ABRE = { mortal: 2, looping: 3, reversao: 4 };
-export const folAt = n => 50 + 10 * (n - 1), tetoAt = n => n >= 10 ? 125 : 22 + 11 * (n - 1);
+// n: média entre o nível de combate e o nível de voo
+export const folAt = n => Math.round(50 + 10 * (n - 1)), tetoAt = n => n >= 10 ? 125 : Math.round(22 + 11 * (n - 1)), maxAt = n => 23 + 13 * (n - 1) / 9;
+const NOME = { tonneau: 'Tonneau', looping: 'Looping', reversao: 'Reversão' }, VMIN = { looping: 11, reversao: 9 };
+const soTronco = p => Object.fromEntries(Object.entries(p).filter(([n]) => !/leg|knee|foot|pelvis/.test(n)));
 const armOnly = ({ chest, armR, elbowR, handR }) => ({ chest, armR, elbowR, handR });
 
 export class Player {
@@ -31,11 +34,13 @@ export class Player {
   }
   reset() {
     this.p.set(0, floorAt(0, -8), -8); this.v.set(0, 0, 0);
-    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0 });
+    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0 });
     this.c.copy(this.p).y += 1;
   }
-  get max() { return 34 * (VEL[G.opt.vel] || 1); }
-  get nivel() { return G.mode === 'treino' ? 10 : G.nivel; }
+  get voo() { return G.mode === 'treino' ? 10 : G.voo; }
+  get nivel() { return G.mode === 'treino' ? 10 : (G.nivel + G.voo) / 2; }
+  get ritmo() { return (VEL[G.opt.vel] || 1) * lerp(.84, 1.05, (this.nivel - 1) / 9); }
+  get max() { return maxAt(this.nivel) * (VEL[G.opt.vel] || 1); }
   get folMax() { return folAt(this.nivel); }
   // Altura máxima, com folga para quem está em cima de uma montanha.
   get teto() { return Math.max(tetoAt(this.nivel), this.p.y - this.alt + 8); }
@@ -56,7 +61,7 @@ export class Player {
   }
   setMode(m) {
     this.flare = false; if (m === this.mode) return;
-    this.stall = this.queda = this.turn = this.aviso = 0;
+    this.stall = this.queda = this.turn = this.aviso = this.lift = this.treme = 0;
     if (m === 'fly') {
       const l = this.v.length(); this.speed = clamp(l, 11, 22);
       if (Math.hypot(this.v.x, this.v.z) > 4) this.yaw = yawOf(this.v);
@@ -85,7 +90,7 @@ export class Player {
       else if (b === 'asa') {
         this.asaT = 0; this.flare = false;
         if (this.mode === 'fall' && !busy) { this.setMode('hover'); this.v.y = Math.max(this.v.y, 6); this.beat(); }
-        else if (this.mode === 'fly' && !busy && this.fol > 6) { this.fol -= 6; this.folWait = .4; this.speed = Math.min(this.max, this.speed + 6); this.stall = this.queda = 0; this.beat(); burst(V().copy(this.c).addScaledVector(this.v, -.06), '#e9fff8', 9, 5, .09, .4, 0); }
+        else if (this.mode === 'fly' && !busy && this.fol > 6) { this.fol -= 6; this.folWait = .4; this.impulso(); this.stall = this.queda = 0; this.beat(); burst(V().copy(this.c).addScaledVector(this.v, -.06), '#e9fff8', 9, 5, .09, .4, 0); }
       } else if (b === 'voo' && !busy) {
         if (this.mode === 'fly') { this.setMode('hover'); this.v.multiplyScalar(.45); this.beat(); }
         else if (this.mode === 'ground') {
@@ -97,6 +102,9 @@ export class Player {
       }
     }
   }
+  // Mirando para cima a batida vira altura, mirando para a frente vira velocidade.
+  get mira() { return clamp(Math.max(this.pitch, this.lock ? 0 : (G.opt.inverter ? -1 : 1) * I.sy * .7) / .6, 0, 1); }
+  impulso() { const m = this.mira, f = this.ritmo; this.speed = Math.min(this.max, this.speed + lerp(7, 2, m) * f); this.lift = Math.min(12, this.lift + 9.5 * m * f); emit(m > .5 ? 'sobe' : 'acelera'); }
   beat(big) { this.flap = 1; snd('asa'); wave(this.c, '#ffffff', big ? 4 : 2, .35, this.h.root.quaternion); }
   // A trava prende só a câmera. Quem leva a elfa até o inimigo é o jogador.
   pickLock(range, minDot) {
@@ -120,7 +128,8 @@ export class Player {
     if (this.dead || (this.act && ['manobra', 'vendaval', 'dor', 'mergulho'].includes(this.act.k))) return;
     let side = dir === 'dir' ? 1 : dir === 'esq' ? -1 : 0;
     const go = (nome, o) => {
-      if (this.nivel < ABRE[nome]) { G.toast(`Libera no nível ${ABRE[nome]}`); return false; }
+      if (this.voo < ABRE[nome]) { G.toast(`Libera no voo nível ${ABRE[nome]}`); return false; }
+      if (this.mode === 'fly' && this.speed < VMIN[nome] * this.ritmo) { G.toast('Precisa de mais velocidade'); return false; }
       if (!this.spend(COST[nome])) return false;
       snd('esquiva'); buzz(12); this.guard = 0; this.buf = 0; this.flap = 1; this.start({ k: 'manobra', nome, side, dir, ...o }); emit(nome); return true;
     };
@@ -278,14 +287,16 @@ export class Player {
       this.v.y = Math.max(0, this.v.y);
     }
     this.c.copy(this.p).y += 1;
+    // Experiência de voo: conta o tempo no ar em movimento.
+    if (this.air && !this.dead && this.mode !== 'fall') { const m = this.v.length(); if (m > 3) G.ganhaVoo?.(dt * (this.mode === 'fly' ? 1 : .5)); }
     this.checkRings(); this.animate(dt, held);
   }
 
   move(dt, st, held, drag) {
     const g = this.guard > 0;
     if (this.mode === 'ground') {
-      const w = this.stickDir().multiplyScalar(this.dead ? 0 : 8.4 * (g || this.act ? .4 : 1));
-      this.v.x = damp(this.v.x, w.x, 11, dt); this.v.z = damp(this.v.z, w.z, 11, dt);
+      const w = this.stickDir().multiplyScalar(this.dead ? 0 : 7.8 * (g || this.act ? .4 : 1));
+      this.v.x = damp(this.v.x, w.x, 9, dt); this.v.z = damp(this.v.z, w.z, 9, dt);
       if (this.dead) return;
       if (g && this.lock) this.yaw = dampAng(this.yaw, this.faceTo(this.lock), 12, dt); else if (st > .1) this.yaw = dampAng(this.yaw, yawOf(w), 12, dt);
       if (held && this.asaT > .42) {
@@ -310,7 +321,7 @@ export class Player {
 
   // Voo de verdade: a altura vira velocidade no mergulho e a subida cobra de volta.
   fly(dt, st, held, brake) {
-    const f = VEL[G.opt.vel] || 1, curve = x => x * (.4 + .6 * Math.abs(x)); // toque leve = ajuste fino
+    const f = this.ritmo, curve = x => x * (.4 + .6 * Math.abs(x)); // toque leve = ajuste fino
     const sx = curve(I.sx), sy = curve((G.opt.inverter ? -1 : 1) * I.sy), t = this.lock, down = !!I.held.descer;
     let turn = lerp(2.1, 1.5, clamp((this.speed - 10) / 22, 0, 1)), goal = Math.abs(sy) > .04 ? sy * .95 : -.02; if (brake) turn *= 1.7;
     if (this.queda > 0) { this.queda -= dt; goal = -.65; }
@@ -325,7 +336,9 @@ export class Player {
 
     const cruise = 12.5 * f, power = held && this.fol > 0;
     let acc = -Math.sin(this.pitch) * (this.pitch > 0 ? 10 : 16) * f - (this.speed - cruise) * (this.speed > cruise ? .5 : 1);
-    if (power) { acc += 13 * f; this.fol = Math.max(0, this.fol - 12 * dt); this.folWait = .5; }
+    const m = this.mira, ar = clamp((this.teto - this.p.y) / 5, 0, 1); this.lift = damp(this.lift, power ? m * 4.5 * f : 0, 1.7, dt);
+    if (this.treme > 0) { this.treme -= dt; this.turn += Math.sin(G.time * 17) * 5 * dt; this.roll += Math.sin(G.time * 19) * 7 * dt; }
+    if (power) { acc += 13 * f * (1 - m * .35); this.fol = Math.max(0, this.fol - 12 * dt); this.folWait = .5; }
     if (brake || down) acc -= Math.max(0, this.speed - 9) * 2;
     if (this.queda > 0) acc += 6;
     this.speed = clamp(this.speed + acc * dt, 4.5, this.max);
@@ -338,7 +351,7 @@ export class Player {
     this.stall = clamp(this.stall + (low ? dt / 2 : -dt * 2.5), 0, 1);
     if (low && (this.beepT -= dt) <= 0) { this.beepT = .34 - this.stall * .18; snd('estol'); buzz(15); }
     if (this.stall >= 1) { this.stall = 0; this.queda = .85; snd('esquiva'); }
-    this.v.copy(fwd(this.yaw, this.pitch)).multiplyScalar(this.speed);
+    this.v.copy(fwd(this.yaw, this.pitch)).multiplyScalar(this.speed).y += this.lift * ar;
 
     // Perto do chão, continuar descendo vira pouso em pé.
     if (this.alt < Math.max(2.6, -this.v.y * .5) && this.queda <= 0 && (down || (this.pitch < -.12 && sy < -.08 && !t))) this.flareNow();
@@ -347,6 +360,7 @@ export class Player {
   runAct(a, dt) {
     const k = clamp(a.t / a.dur, 0, 1);
     if (a.k === 'manobra') {
+      if (a.dir && this.mode === 'fly') a.firme = (a.firme || 0) + (this.segura(a) ? dt : 0);
       if (a.nome === 'tonneau') {
         this.spinZ = PI2 * a.side * (1 - (1 - k) ** 2);
         this.v.copy(fwd(this.yaw, this.pitch)).multiplyScalar(this.speed).addScaledVector(right(this.yaw), a.side * 15 * (1 - k * k));
@@ -440,9 +454,15 @@ export class Player {
     const p = V(this.p.x, this.p.y + .15, this.p.z); wave(p, '#fff2c4', r * 1.3, .55); wave(p, '#8dffe4', r, .4); burst(p, '#d9c79c', 34, 13, .24, .8, 14);
     this.mode = 'ground'; this.pitch = 0; this.v.set(0, 0, 0); this.start({ k: 'pouso', dur: .42 }); this.inv = .4;
   }
+  segura(a) { return ({ dir: I.sx, esq: -I.sx, cima: I.sy, baixo: -I.sy })[a.dir] > .45; }
   finish(a) {
-    if (a.nome === 'looping') { this.pitch = 0; this.speed = Math.min(this.max, a.sp + 4); }
-    if (a.nome === 'reversao') { this.yaw += Math.PI; this.pitch = 0; this.roll = 0; this.speed = Math.min(this.max, a.sp + 2); }
+    if (a.nome === 'looping') { this.pitch = 0; this.speed = Math.min(this.max, a.sp + 2); }
+    if (a.nome === 'reversao') { this.yaw += Math.PI; this.pitch = 0; this.roll = 0; this.speed = Math.min(this.max, a.sp + 1); }
+    // Acrobacia pede controle: segurar o direcional para o lado da manobra. A experiência de voo perdoa mais.
+    if (a.k === 'manobra' && a.dir && this.mode === 'fly') {
+      if (a.firme / a.dur >= lerp(.6, .35, (this.voo - 1) / 9)) { this.speed = Math.min(this.max, this.speed + 3); this.gain(8); this.fol = Math.min(this.folMax, this.fol + 8); G.toast(NOME[a.nome] + (a.nome === 'reversao' ? ' limpa!' : ' limpo!'), 'bom'); emit(a.nome + '_ok'); G.ganhaVoo?.(6); }
+      else { this.speed *= a.nome === 'tonneau' ? .85 : .62; if (a.nome !== 'tonneau') { this.treme = .8; G.shake = .25; } G.toast('Saiu torto, segure o direcional', 'ruim'); G.ganhaVoo?.(2); }
+    }
     if (a.k === 'rasante') this.speed = Math.min(this.max, a.sp);
     if (a.k === 'vendaval') { this.strike(8, 26, { around: true, kb: 18, launch: 9, stop: .14 }); this.foco = 0; wave(this.c, '#fff', 11, .6); G.shake = .7; snd('meteoro'); }
     if (this.mode === 'fly') this.v.copy(fwd(this.yaw, this.pitch)).multiplyScalar(this.speed);
@@ -450,7 +470,7 @@ export class Player {
 
   checkRings() {
     for (const r of rings) if (r.cd <= 0 && r.m.position.distanceTo(this.c) < 3.6) {
-      r.cd = 14; emit('anel'); snd('anel'); this.fol = this.folMax; this.gain(6); if (this.mode === 'fly') this.speed = Math.min(this.max, this.speed + 6);
+      r.cd = 14; emit('anel'); snd('anel'); this.fol = this.folMax; this.gain(6); G.ganhaVoo?.(5); if (this.mode === 'fly') this.speed = Math.min(this.max, this.speed + 6);
       wave(r.m.position, '#ffe08a', 7, .5, r.m.quaternion); burst(this.c, '#ffe08a', 14, 8, .12, .5, 0);
     }
   }
@@ -460,7 +480,11 @@ export class Player {
     // wy: asa para trás, wz: asa para cima, wf: dobra da ponta
     let pose, k = 13, lean = 0, wy = 1.2, wz = .95, wf = -1.25, wk = 9, low = 0, tip; this.bob = 0; let asym = 0;
     if (m === 'ground') {
-      this.ph += dt * (4 + sp * 1.25); pose = sp > .7 ? POSES.run(this.ph, clamp(sp / 8, .3, 1)) : POSES.idle(t); lean = sp * .022;
+      if (sp > .35 && !this.dead) {
+        const u = this.ph % 1, fw = this.v.dot(fwd(this.yaw)) / sp, lado = this.v.dot(right(this.yaw)) / sp, a = passada(u, sp, fw, lado); this.ph += dt * gait(sp).hz;
+        pose = a.pose; k = 38; this.bob = -a.dip; if (Math.floor(this.ph * 2) > Math.floor((this.ph - dt * gait(sp).hz) * 2) && sp > 2.5 && !this.act) { snd('pisa'); if (sp > 6) burst(this.p, '#d8cf9a', 2, 1.6, .07, .35, 2); }
+      } else { pose = POSES.idle(t); this.ph = 0; }
+      const gira = angDiff(this.girou, this.yaw) / Math.max(dt, .001); this.roll = damp(this.roll, clamp(-gira * sp * .012, -.32, .32), 8, dt); // entra na curva
       if (held && this.asaT > .1 && !a) { pose = POSES.crouch(); low = -.38; wz = 1.2; wf = -.5; wy = .5; }
     } else if (m === 'fall') { pose = POSES.jump(); wy = .5; wz = .5; wf = -.5; }
     else {
@@ -497,9 +521,9 @@ export class Player {
         const shake = Math.max(this.stall, this.aviso === 1 ? .25 : 0) * Math.sin(t * 48); wz += shake * .22; wf += shake * .3; this.bob += shake * .05;
       }
     }
-    if (this.guard > 0 && m !== 'fly') { pose = { ...pose, ...POSES.guard() }; k = 26; wy = -.75; wz = .1; wf = -.75; wk = 20; }
+    if (this.guard > 0 && m !== 'fly') { pose = { ...pose, ...(m === 'ground' && sp > .35 ? soTronco(POSES.guard()) : POSES.guard()) }; k = 30; wy = -.75; wz = .1; wf = -.75; wk = 20; }
     if (this.preso) pose = { ...pose, armL: [-1.35, 0, .25], elbowL: [-.25, 0, 0], armR: [-1.35, 0, -.25], elbowR: [-.25, 0, 0], handR: [1.2, 0, 0] };
-    if ((this.shootT > .06 || this.carga > .12) && m !== 'fly') { pose = { ...pose, ...POSES.cast() }; k = 30; }
+    if ((this.shootT > .06 || this.carga > .12) && m !== 'fly') { pose = { ...pose, ...(m === 'ground' && sp > .35 ? soTronco(POSES.cast()) : POSES.cast()) }; k = 34; }
     if (a) {
       if (a.k === 'golpe') { pose = SLASH[a.m.s][a.t < a.m.hit * .72 ? 0 : 1]; k = 30; if (a.air) lean = .25; }
       if (a.k === 'estocada') { pose = { ...SLASH.dir[1], chest: [.1, .5, 0], armR: [-1.55, 0, .05], elbowR: [0, 0, 0], handR: [1.5, 0, 0] }; k = 34; lean = a.air || m !== 'ground' ? .9 : .45; }
@@ -522,10 +546,10 @@ export class Player {
     }
     if (this.dead) { pose = POSES.hurt(); lean = m === 'ground' ? -1.45 : -.6; if (m === 'ground') low = -.8; }
     if (a?.nome !== 'rola') this.drop = damp(this.drop, low, 16, dt);
-    if (m !== 'fly') { this.pitch = damp(this.pitch, 0, 8, dt); this.roll = damp(this.roll, m === 'hover' ? clamp(this.v.dot(right(this.yaw)) * .075, -.65, .65) : 0, 7, dt); }
+    this.girou = this.yaw; if (m !== 'fly') { this.pitch = damp(this.pitch, 0, 8, dt); if (m !== 'ground') this.roll = damp(this.roll, m === 'hover' ? clamp(this.v.dot(right(this.yaw)) * .075, -.65, .65) : 0, 7, dt); }
     this.leanX = damp(this.leanX, lean, 9, dt);
     h.pose(pose, k, dt); this.asym = damp(this.asym, asym, 7, dt); h.setWing(wy, wz, wf, wk, dt, tip, this.asym); h.flow(this.v.length(), m !== 'ground', this.leanX, dt);
-    h.lean.rotation.x = this.leanX; h.root.position.copy(this.c).y += this.drop + (m === 'ground' && sp > .7 ? Math.abs(Math.sin(this.ph)) * .05 - .04 : this.bob);
+    h.lean.rotation.x = this.leanX; h.root.position.copy(this.c).y += this.drop + this.bob;
     h.root.rotation.set(-this.pitch + this.spinX, this.yaw + this.spinY, this.roll + this.spinZ);
     h.root.visible = !(this.inv > 0 && !a && !this.dead && Math.sin(t * 45) > .4);
     h.root.updateMatrixWorld(true);

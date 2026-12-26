@@ -18,7 +18,7 @@
     <div class="barra vida"><i id="hp"></i><span>Vida</span></div>
     <div class="barra fol"><i id="fol"></i><span>Fôlego</span></div>
     <div class="barra foco"><i id="foco"></i><span>Foco</span></div>
-    <div id="nivel"><span></span><div class="barra"><i id="xp"></i></div></div>
+    <div id="nivel"><span id="nvT"></span><div class="barra"><i id="xp"></i></div><span id="vooT">Voo 1</span><div class="barra"><i id="vxp"></i></div></div>
     <div id="voo"><b id="vel">0</b> km/h <b id="alt">0</b> m</div>
   </div>
   <div class="hud" id="topo"><div id="onda"></div><div id="alvo"><span id="alvoNome"></span><div class="barra"><i id="alvoHp"></i></div></div></div>
@@ -30,7 +30,7 @@
   <div class="hud" id="subiu" role="status"><b id="subiuT"></b><span id="subiuD"></span></div>
   <div class="hud" id="estol"><b id="estolT">Perdendo sustentação</b><div class="barra"><i id="estolB"></i></div>Aponte para baixo ou toque em IMPULSO</div>
 
-  <div id="stick" class="hud"><i></i></div>
+  <div id="stick" class="hud"><i></i><div id="guia"></div></div>
   <div class="hud" id="botoes">
     <div class="b" id="bAtaque" data-b="ataque"><svg viewBox="0 0 24 24"><path d="M20 3l-1 5L9 18l-3-3L16 4zM5 13l6 6M7.500 16.500L3 21"/></svg><span id="lAtaque">Atacar</span></div>
     <div class="b" id="bAsa" data-b="asa"><svg viewBox="0 0 24 24"><path d="M3 18C4 9 10 4 21 4c0 4-2 6-5 7 1 2-1 4-4 4 0 2-3 3-9 3zM9 11l4-1M7 15l4-1"/></svg><span id="lAsa">Asa</span></div>
@@ -54,12 +54,12 @@
     <h2>Pausa</h2>
     <div class="linha"><span>Velocidade do voo</span><button id="velocidade">Média</button></div>
     <div id="opcoes"></div>
-    <div class="linha"><span>Evolução da elfa (nível e fôlego)</span><button id="zerar">Zerar</button></div>
+    <div class="linha"><span>Evolução da elfa (nível e voo)</span><button id="zerar">Zerar</button></div>
     <details><summary>Lista de golpes</summary>
       <ul>
         <li><b>No chão:</b> 3 ataques em sequência. Segurar lança o inimigo. Esquiva rola, para os lados faz estrela, para cima ou baixo dá mortal.</li>
         <li><b>Pairando:</b> 4 ataques, o último derruba. Segurar vira meteoro. Descer pousa em pé.</li>
-        <li><b>Voando:</b> atacar faz o rasante. Esquiva para os lados é tonneau, para cima looping, para baixo reversão. Guarda freia e fecha a curva. Descer plana até pousar.</li>
+        <li><b>Voando:</b> atacar faz o rasante. Esquiva para os lados é tonneau, para cima looping, para baixo reversão. Segure o direcional para o mesmo lado para sair limpo. Impulso para cima dá altura, para a frente velocidade. Guarda freia e fecha a curva. Descer plana até pousar.</li>
         <li><b>Técnicas:</b> atacar correndo é estocada. Rajada empurra e devolve tiros. Segurar Flecha carrega. Deslizar Guarda para cima agarra, Atacar arremessa.</li>
         <li><b>Na hora certa:</b> guarda apara e devolve tiros, esquiva desacelera o tempo. Logo depois, Atacar vira contragolpe.</li>
         <li><b>Câmera:</b> tocar em Alvo prende ou solta. Deslizar Alvo para os lados troca de inimigo.</li>
