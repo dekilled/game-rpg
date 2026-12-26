@@ -65,25 +65,23 @@ export function initInput(root) {
   addEventListener('pointerup', end); addEventListener('pointercancel', end);
   addEventListener('contextmenu', e => e.preventDefault());
 
-  const map = { KeyJ: 'ataque', Space: 'asa', ShiftLeft: 'voo', KeyK: 'esquiva', KeyL: 'guarda', KeyI: 'flecha', KeyQ: 'alvo', KeyU: 'especial' };
+  const map = { KeyJ: 'ataque', Space: 'asa', ShiftLeft: 'voo', KeyK: 'esquiva', KeyL: 'guarda', KeyI: 'flecha', KeyQ: 'alvo', KeyU: 'especial', KeyC: 'descer' };
   const arrows = { ArrowLeft: 'esq', ArrowRight: 'dir', ArrowUp: 'cima', ArrowDown: 'baixo' };
   const axes = () => {
     const h = c => keys.has(c) ? 1 : 0, x = h('KeyD') - h('KeyA'), y = h('KeyW') - h('KeyS'), l = Math.hypot(x, y) || 1;
-    I.sx = x / l; I.sy = y / l; I.drag.asa = h('KeyC');
+    I.sx = x / l; I.sy = y / l;
   };
   addEventListener('keydown', e => {
     if (G.mode === 'menu' || G.paused || e.repeat) return;
     if (map[e.code] || arrows[e.code]) e.preventDefault();
     keys.add(e.code);
     if (map[e.code]) press(map[e.code]);
-    if (e.code === 'KeyC') press('asa');
     if (arrows[e.code]) I.queue.push(['swipe', 'esquiva', arrows[e.code]]);
     axes();
   });
   addEventListener('keyup', e => {
     if (!keys.delete(e.code)) return;
     if (map[e.code]) release(map[e.code]);
-    if (e.code === 'KeyC') release('asa');
     axes();
   });
   addEventListener('blur', clearInput);

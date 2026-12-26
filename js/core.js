@@ -20,7 +20,7 @@ export const pitchOf = v => Math.atan2(v.y, Math.hypot(v.x, v.z));
 export const G = {
   time: 0, enemies: [], player: null, scene: null, mode: 'menu',
   stop: 0, slow: 0, shake: 0, combo: 0, comboT: 0, ev: {},
-  opt: { asas: true, inverter: false, som: true, girar: true, calma: false },
+  opt: { asas: true, inverter: false, som: true, vel: 'media', girar: true, calma: false },
   toast() {}, number() {},
 };
 export const emit = name => { G.ev[name] = (G.ev[name] || 0) + 1; };

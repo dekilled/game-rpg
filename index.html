@@ -26,6 +26,8 @@
   <div class="hud" id="combo"><b>0</b> golpes</div>
   <div class="hud" id="aviso" role="status"></div>
 
+  <div class="hud" id="estol"><b id="estolT">Perdendo sustentação</b><div class="barra"><i id="estolB"></i></div>Aponte para baixo ou toque em IMPULSO</div>
+
   <div id="stick" class="hud"><i></i></div>
   <div class="hud" id="botoes">
     <div class="b" id="bAtaque" data-b="ataque"><svg viewBox="0 0 24 24"><path d="M20 3l-1 5L9 18l-3-3L16 4zM5 13l6 6M7.500 16.500L3 21"/></svg><span>Atacar</span></div>
@@ -34,6 +36,7 @@
     <div class="b" id="bVoo" data-b="voo"><svg viewBox="0 0 24 24"><path d="M2 13l8-2 2-7 2 7 8 2-8 2-2 4-2-4z"/></svg><span id="lVoo">Voo</span></div>
     <div class="b" id="bGuarda" data-b="guarda"><svg viewBox="0 0 24 24"><path d="M12 3l8 3c0 7-3 12-8 15-5-3-8-8-8-15z"/></svg><span>Guarda</span></div>
     <div class="b" id="bFlecha" data-b="flecha"><svg viewBox="0 0 24 24"><path d="M4 20L20 4M13 4h7v7M4 15v5h5"/></svg><span>Flecha</span></div>
+    <div class="b some" id="bDescer" data-b="descer"><svg viewBox="0 0 24 24"><path d="M12 3v11M7 10l5 5 5-5M4 20h16"/></svg><span>Descer</span></div>
     <div class="b" id="bAlvo" data-b="alvo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg><span>Alvo</span></div>
     <div class="b" id="bEspecial" data-b="especial"><svg viewBox="0 0 24 24"><path d="M3 7h13a3 3 0 1 0-3-3M4 12h15M6 17h8a2.500 2.500 0 1 1-2.500 2.500"/></svg><span>Vendaval</span></div>
   </div>
@@ -46,12 +49,13 @@
   </section>
   <section class="panel folha" id="pausa" hidden>
     <h2>Pausa</h2>
+    <div class="linha"><span>Velocidade do voo</span><button id="velocidade">Média</button></div>
     <div id="opcoes"></div>
     <details><summary>Lista de golpes</summary>
       <ul>
         <li><b>No chão:</b> 3 ataques em sequência. Segurar lança o inimigo. Esquiva rola, para os lados faz estrela, para cima ou baixo dá mortal.</li>
-        <li><b>Pairando:</b> 4 ataques, o último derruba. Segurar vira meteoro. Arraste ASA para baixo para descer.</li>
-        <li><b>Voando:</b> atacar faz o rasante. Esquiva para os lados é tonneau, para cima looping, para baixo reversão. Guarda freia e fecha a curva.</li>
+        <li><b>Pairando:</b> 4 ataques, o último derruba. Segurar vira meteoro. Descer pousa em pé.</li>
+        <li><b>Voando:</b> atacar faz o rasante. Esquiva para os lados é tonneau, para cima looping, para baixo reversão. Guarda freia e fecha a curva. Descer plana até pousar.</li>
         <li><b>Na hora certa:</b> guarda apara e devolve tiros, esquiva desacelera o tempo.</li>
         <li><b>Teclado:</b> WASD, Espaço asa, C desce, Shift voo, J ataque, K e setas esquiva, L guarda, I flecha, Q alvo, U vendaval.</li>
       </ul></details>

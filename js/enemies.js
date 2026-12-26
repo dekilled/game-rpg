@@ -147,11 +147,11 @@ export class Enemy {
     if (this.st === 'livre') {
       const chase = P.mode === 'fly', a = this.ph * .5 * this.side + this.side;
       if (chase) w.copy(P.c).addScaledVector(fwd(P.yaw), -11).addScaledVector(right(P.yaw), this.side * 4).y += 2; else w.copy(P.c).add(V(Math.sin(a) * 13, 4 + Math.sin(this.ph) * 2, Math.cos(a) * 13));
-      w.sub(this.c); const l = w.length(); w.multiplyScalar(Math.min(l * 1.6, chase ? P.speed + 7 : 14) / (l || 1));
+      w.sub(this.c); const l = w.length(); w.multiplyScalar(Math.min(l * 1.6, chase ? P.speed + 6 : 12) / (l || 1));
       this.v.lerp(w, 1 - Math.exp(-2.6 * dt)); if (this.t <= 0 && dist < 24 && this.free()) this.warn(this.boss ? .5 : .65);
     } else if (this.st === 'prepara') {
       w.copy(P.v).multiplyScalar(.95).addScaledVector(to, dist < 9 ? -.5 : dist > 15 ? .8 : 0); this.v.lerp(w, 1 - Math.exp(-5 * dt));
-      if (this.t <= 0) { this.st = 'ataca'; this.t = 1; this.done = false; this.dir = to.clone().normalize(); this.sp = Math.max(29, P.v.length() + 15); snd('esquiva'); }
+      if (this.t <= 0) { this.st = 'ataca'; this.t = 1; this.done = false; this.dir = to.clone().normalize(); this.sp = Math.max(24, P.v.length() + 12); snd('esquiva'); }
     } else {
       if (dist > 4 && !this.done && P.act?.k !== 'manobra') this.dir.lerp(to.clone().normalize(), 1 - Math.exp(-3.2 * dt)).normalize();
       this.v.copy(this.dir).multiplyScalar(this.sp);

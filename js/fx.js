@@ -68,7 +68,7 @@ export function updateFx(dt) {
     w.m.scale.setScalar(w.r * (1 - (1 - k) ** 3) + .01); w.m.material.opacity = (1 - k) * .85;
   }
   // Riscos de vento em alta velocidade.
-  const P = G.player, sp = P.v.length(), k = G.opt.calma ? 0 : clamp((sp - 20) / 20, 0, 1);
+  const P = G.player, sp = P.v.length(), k = G.opt.calma ? 0 : clamp((sp - 17) / 16, 0, 1);
   streaks.visible = k > 0;
   if (k > 0) {
     D.copy(P.v).normalize(); Q.setFromUnitVectors(Z, D);
@@ -104,10 +104,11 @@ export function windSound(speed, on) {
 // [ruído?, freq inicial, freq final, duração, volume]
 const SND = {
   corte: [[1, 2600, 700, .16, .28]], bate: [[1, 900, 120, .16, .55], [0, 190, 60, .14, .4]],
-  asa: [[1, 420, 130, .24, .5]], esquiva: [[1, 700, 2000, .22, .25]],
+  asa: [[1, 520, 110, .28, .6], [0, 120, 60, .16, .16]], esquiva: [[1, 700, 2000, .22, .25]],
   apara: [[0, 1900, 1500, .35, .22], [0, 2850, 2400, .3, .14], [1, 5000, 3000, .08, .4]],
   perfeita: [[0, 420, 1250, .4, .2], [0, 630, 1880, .4, .12]], meteoro: [[1, 500, 50, .55, .9], [0, 110, 30, .5, .7]],
   flecha: [[0, 950, 420, .16, .16], [1, 3200, 1200, .12, .15]], dor: [[0, 260, 90, .22, .35], [1, 700, 200, .16, .3]],
+  estol: [[0, 520, 430, .12, .22]], passo: [[1, 500, 160, .12, .4]],
   alerta: [[0, 720, 880, .13, .1]], anel: [[0, 780, 1180, .22, .16], [0, 1170, 1770, .3, .1]],
   vento: [[1, 300, 1700, 1.1, .6]], morre: [[1, 1300, 90, .4, .4], [0, 330, 55, .4, .25]],
 };

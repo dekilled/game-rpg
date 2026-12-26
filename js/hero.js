@@ -93,7 +93,7 @@ export function makeHero(scene) {
   });
 
   const names = Object.keys(J), cur = {}; names.forEach(n => cur[n] = [0, 0, 0]);
-  const wing = { y: .9, z: .9, f: -2.4 };
+  const wing = { y: 1.2, z: .95, f: -1.25, t: .3 };
   let hairLag = 0;
   return {
     root, lean, wings, tipA, tipB,
@@ -101,9 +101,9 @@ export function makeHero(scene) {
     pose(p, k, dt) {
       for (const n of names) { const t = p[n] || [0, 0, 0], c = cur[n]; for (let i = 0; i < 3; i++) c[i] = damp(c[i], t[i], k, dt); J[n].rotation.set(...c); }
     },
-    setWing(y, z, f, k, dt) {
-      wing.y = damp(wing.y, y, k, dt); wing.z = damp(wing.z, z, k, dt); wing.f = damp(wing.f, f, k, dt);
-      for (const w of wings) { w.mirror.visible = G.opt.asas; w.a.rotation.set(0, wing.y, wing.z); w.b.rotation.set(0, wing.y * .25, wing.f); }
+    setWing(y, z, f, k, dt, tip = y * .25) {
+      wing.y = damp(wing.y, y, k, dt); wing.z = damp(wing.z, z, k, dt); wing.f = damp(wing.f, f, k, dt); wing.t = damp(wing.t, tip, k, dt);
+      for (const w of wings) { w.mirror.visible = G.opt.asas; w.a.rotation.set(0, wing.y, wing.z); w.b.rotation.set(0, wing.t, wing.f); }
     },
     flow(speed, airborne, leanX, dt) {
       hairLag = damp(hairLag, Math.min(1, speed / 14), 6, dt);
@@ -133,6 +133,7 @@ export const POSES = {
   jump: () => ({ chest: [-.05, 0, 0], legL: [-.9, 0, .05], kneeL: [1.2, 0, 0], legR: [.15, 0, -.05], kneeR: [.5, 0, 0], footL: [.5, 0, 0], footR: [.6, 0, 0], armL: [-.5, 0, 1], elbowL: [-.4, 0, 0], armR: [.2, 0, -.9], elbowR: [-.4, 0, 0], handR: [.8, 0, 0] }),
   hover: t => { const s = Math.sin(t * 2.4) * .08; return { chest: [-.08, 0, 0], head: [-.05, 0, 0], legL: [-.55 + s, 0, .05], kneeL: [.95 - s, 0, 0], legR: [.05 - s, 0, -.05], kneeR: [.4 + s, 0, 0], footL: [.6, 0, 0], footR: [.7, 0, 0], armL: [-.3, 0, .55 + s], elbowL: [-.55, 0, 0], armR: [-.2, 0, -.55 - s], elbowR: [-.5, 0, 0], handR: [.6, 0, 0] }; },
   fly: (t, k) => ({ chest: [-.12, 0, 0], head: [-.85, 0, 0], legL: [.08 + Math.sin(t * 4) * .05, 0, .03], kneeL: [.12, 0, 0], legR: [.05 - Math.sin(t * 4) * .05, 0, -.03], kneeR: [.32, 0, 0], footL: [.9, 0, 0], footR: [.9, 0, 0], armL: [.35 - k * .1, 0, .35], elbowL: [-.2, 0, 0], armR: [.4, 0, -.3], elbowR: [-.15, 0, 0], handR: [1.4, 0, 0] }),
+  pousa: () => ({ chest: [.1, 0, 0], head: [.15, 0, 0], legL: [-.75, 0, .08], kneeL: [.45, 0, 0], legR: [-.35, 0, -.08], kneeR: [.6, 0, 0], footL: [-.1, 0, 0], armL: [-.4, 0, 1.1], elbowL: [-.3, 0, 0], armR: [-.3, 0, -1.1], elbowR: [-.3, 0, 0], handR: [.9, 0, 0] }),
   tuck: () => ({ chest: [.7, 0, 0], head: [.5, 0, 0], legL: [-1.9, 0, .05], kneeL: [2.1, 0, 0], legR: [-1.8, 0, -.05], kneeR: [2.1, 0, 0], armL: [-1.2, 0, .2], elbowL: [-1.5, 0, 0], armR: [-1, 0, -.4], elbowR: [-1.2, 0, 0], handR: [1, 0, 0] }),
   star: () => ({ legL: [0, 0, .7], legR: [0, 0, -.7], footL: [.6, 0, 0], footR: [.6, 0, 0], armL: [0, 0, 2.5], armR: [0, 0, -2.5], handR: [1.3, 0, 0] }),
   arch: () => ({ chest: [-.55, 0, 0], head: [-.45, 0, 0], legL: [.45, 0, .06], kneeL: [.5, 0, 0], legR: [.25, 0, -.06], kneeR: [.8, 0, 0], footL: [.9, 0, 0], footR: [.9, 0, 0], armL: [-2.4, 0, .5], armR: [-2.2, 0, -.6], handR: [1.2, 0, 0] }),
