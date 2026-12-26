@@ -53,7 +53,7 @@ export class Player {
   // Alvo travado, se estiver ao alcance, ou o melhor candidato à frente. Só serve para virar o corpo e guiar flechas.
   target(range = 9, wide = false) {
     if (this.lock?.alive && this.lock !== this.preso) { const d = V().copy(this.lock.c).sub(this.c), l = d.length(); if (l < range && (this.mode !== 'fly' || wide || d.dot(fwd(this.yaw)) > -.2 * l)) return this.lock; }
-    let best = null, score = 1e9; const f = fwd(this.mode !== 'fly' && (I.sx || I.sy) ? yawOf(this.stickDir()) : this.yaw), d = V();
+    let best = null, score = 1e9; const f = fwd(G.fp && this.mode !== 'fly' ? G.cam.yaw : this.mode !== 'fly' && (I.sx || I.sy) ? yawOf(this.stickDir()) : this.yaw), d = V();
     for (const e of G.enemies) {
       if (!e.alive || e === this.preso) continue;
       d.copy(e.c).sub(this.c); const l = d.length(), dot = d.dot(f) / (l || 1);
@@ -162,7 +162,7 @@ export class Player {
 
   arrow(forte) {
     if (!this.spend(forte ? 18 : 8)) return;
-    const t = this.target(70), d = t ? V().copy(t.c).sub(this.c).normalize() : fwd(this.yaw, this.mode === 'fly' ? this.pitch : 0);
+    const t = this.target(70), d = t ? V().copy(t.c).sub(this.c).normalize() : G.fp ? fwd(G.cam.yaw, -G.cam.pitch) : fwd(this.yaw, this.mode === 'fly' ? this.pitch : 0); // em primeira pessoa, vai para onde ela olha
     if (this.mode !== 'fly') this.yaw = yawOf(d);
     shoot({ p: V().copy(this.c).addScaledVector(d, 1).add(V(0, .3, 0)), v: d.multiplyScalar(48 + (this.mode === 'fly' ? this.speed * .5 : 0)), dmg: forte ? 34 : 9, friendly: true, home: t, turn: forte ? 3 : 7, color: forte ? '#fff0a8' : '#9dffe0', size: forte ? .42 : .2, seen: forte ? new Set() : null });
     this.shootT = .3; snd('flecha'); emit(forte ? 'flechaforte' : 'flecha'); if (forte) { snd('perfeita'); wave(this.c, '#fff0a8', 3, .3, G.camera.quaternion); if (this.air && this.mode !== 'fly') this.v.addScaledVector(d, -.09); }
@@ -183,9 +183,9 @@ export class Player {
     }
     if (this.mode === 'fall') this.setMode('hover');
     // Correndo ou avançando no ar, o primeiro golpe é uma estocada para onde ela já vai.
-    if (!a && Math.hypot(I.sx, I.sy) > .7 && Math.hypot(this.v.x, this.v.z) > 6) { this.yaw = yawOf(this.stickDir()); this.start({ k: 'estocada', dur: .42, seen: new Set() }); snd('corte'); snd('esquiva'); return; }
+    if (!a && (G.fp ? I.sy : Math.hypot(I.sx, I.sy)) > .7 && Math.hypot(this.v.x, this.v.z) > 6) { this.yaw = yawOf(this.stickDir()); this.start({ k: 'estocada', dur: .42, seen: new Set() }); snd('corte'); snd('esquiva'); return; }
     const list = this.air ? AIR : GROUND, n = a && a.k === 'golpe' && a.air === this.air ? (a.n + 1) % list.length : 0, t = this.target(4.8), m = list[n];
-    if (t) this.yaw = this.faceTo(t); else if (Math.hypot(I.sx, I.sy) > .3) this.yaw = yawOf(this.stickDir());
+    if (t) this.yaw = this.faceTo(t); else if (G.fp) this.yaw = G.cam.yaw; else if (Math.hypot(I.sx, I.sy) > .3) this.yaw = yawOf(this.stickDir());
     this.start({ k: 'golpe', n, m, alvo: t, air: this.air, dur: m.end }); snd('corte');
   }
   meteor() { this.start({ k: 'mergulho', dur: 9, y0: this.p.y, seen: new Set() }); this.setMode('hover'); this.beat(true); }
@@ -300,7 +300,7 @@ export class Player {
       const w = this.stickDir().normalize().multiplyScalar(this.dead || st < .08 ? 0 : (st < .6 ? lerp(.8, 1.8, st / .6) : lerp(1.8, 7.8, clamp((st - .6) / .32, 0, 1))) * (g || this.act ? .4 : 1)); // meio curso do direcional = andar
       this.v.x = damp(this.v.x, w.x, 9, dt); this.v.z = damp(this.v.z, w.z, 9, dt);
       if (this.dead) return;
-      if (g && this.lock) this.yaw = dampAng(this.yaw, this.faceTo(this.lock), 12, dt); else if (st > .1) this.yaw = dampAng(this.yaw, yawOf(w), 12, dt);
+      if (G.fp) this.yaw = dampAng(this.yaw, G.cam.yaw, 16, dt); else if (g && this.lock) this.yaw = dampAng(this.yaw, this.faceTo(this.lock), 12, dt); else if (st > .1) this.yaw = dampAng(this.yaw, yawOf(w), 12, dt);
       if (held && this.asaT > .42) {
         this.asaT = 1; I.held.asa = 1;
         if (this.fol >= 8) { this.spend(8); burst(this.p, '#e9dcc0', 18, 8, .14, .6, 3); wave(V(this.p.x, this.p.y + .1, this.p.z), '#fff', 5); this.v.y = 17; this.p.y += .3; this.setMode('hover'); emit('decola'); this.beat(true); }
@@ -314,7 +314,7 @@ export class Player {
       const up = down || this.flare ? (this.alt < 3.5 || this.flare ? -4.5 : -10) : held && this.fol > 0 && this.p.y < this.teto ? 8.5 : 0;
       if (up > 0) { this.fol = Math.max(0, this.fol - 7 * dt); this.folWait = .5; if (!this.fol) G.toast('Sem fôlego', 'ruim'); }
       this.v.x = damp(this.v.x, w.x, this.flare ? 2.4 : 4, dt); this.v.z = damp(this.v.z, w.z, this.flare ? 2.4 : 4, dt); this.v.y = damp(this.v.y, up, 4, dt);
-      if (this.lock) this.yaw = dampAng(this.yaw, this.faceTo(this.lock), 9, dt); else if (st > .1) this.yaw = dampAng(this.yaw, yawOf(w), 7, dt);
+      if (G.fp) this.yaw = dampAng(this.yaw, G.cam.yaw, 12, dt); else if (this.lock) this.yaw = dampAng(this.yaw, this.faceTo(this.lock), 9, dt); else if (st > .1) this.yaw = dampAng(this.yaw, yawOf(w), 7, dt);
       this.speed = this.v.length();
     } else this.fly(dt, st, held, g);
   }
@@ -495,7 +495,7 @@ export class Player {
 
   checkRings() {
     for (const r of rings) if (r.cd <= 0 && r.m.position.distanceTo(this.c) < 3.6) {
-      r.cd = 14; emit('anel'); snd('anel'); this.fol = this.folMax; this.gain(6); G.ganhaVoo?.(5); if (this.mode === 'fly') this.speed = Math.min(this.max, this.speed + 6);
+      r.cd = 14; emit('anel'); if (G.fp) emit('olhos'); snd('anel'); this.fol = this.folMax; this.gain(6); G.ganhaVoo?.(5); if (this.mode === 'fly') this.speed = Math.min(this.max, this.speed + 6);
       wave(r.m.position, '#ffe08a', 7, .5, r.m.quaternion); burst(this.c, '#ffe08a', 14, 8, .12, .5, 0);
     }
   }
@@ -575,6 +575,10 @@ export class Player {
         else if (a.estrela) pose = POSES.star(); else if (a.nome === 'mortal' && a.s < 0 && a.t < .22) pose = POSES.arch(); else { pose = POSES.tuck(); wy = 1.1; }
       }
     }
+    if (G.fp) { // vista de dentro: as asas avançam para aparecer nos cantos e a espada fica à mão
+      if (m === 'fly') { wz += .4; wy = wy * .62 + .1; if (a?.k === 'rasante') pose = { ...pose, chest: [-.1, 0, 0], armR: a.t < .1 ? [-2.5, 0, -.7] : [-2.7, 0, .8], elbowR: [-.1, 0, 0], handR: [.55, 0, 0] }; }
+      else if (!a && !this.freia && !this.preso && this.guard <= 0 && this.shootT <= .06 && this.carga <= .12) pose = { ...pose, armR: [-.95, 0, -.12], elbowR: [-.75, 0, 0], handR: [1, .25, 0] };
+    }
     if (this.dead) { pose = POSES.hurt(); lean = m === 'ground' ? -1.45 : -.6; if (m === 'ground') low = -.8; }
     if (a?.nome !== 'rola') this.drop = damp(this.drop, low, 16, dt);
     this.girou = this.yaw; if (m !== 'fly') { this.pitch = damp(this.pitch, 0, 8, dt); if (m !== 'ground') this.roll = damp(this.roll, m === 'hover' ? clamp(this.v.dot(right(this.yaw)) * .075, -.65, .65) : 0, 7, dt); }
@@ -584,8 +588,9 @@ export class Player {
     else { this.leanX = damp(this.leanX, lean, 9, dt); this.leanV = 0; }
     h.pose(pose, k, dt); h.J.pelvis.position.x = damp(h.J.pelvis.position.x, a ? 0 : desl, k, dt); this.asym = damp(this.asym, asym, 7, dt); h.setWing(wy, wz, wf, wk, dt, tip, this.asym); h.flow(this.v.length(), m !== 'ground', this.leanX, dt);
     h.lean.rotation.x = this.leanX; h.root.position.copy(this.c).y += this.drop + this.bob;
-    h.root.rotation.set(-this.pitch + this.spinX, this.yaw + this.spinY, this.roll + this.spinZ);
+    h.root.rotation.set(-this.pitch + this.spinX, this.yaw + this.spinY, this.roll * (G.fp && m === 'fly' ? G.opt.calma ? .1 : .42 : 1) + this.spinZ);
     h.root.visible = !(this.inv > 0 && !a && !this.dead && Math.sin(t * 45) > .4);
+    { const voa = G.fp && m === 'fly'; h.dentro(G.fp, voa, voa && a?.k !== 'rasante'); } if (G.fp && a?.k === 'manobra' && ['rola', 'mortal'].includes(a.nome)) h.root.visible = false; // o corpo girando taparia a vista
     h.root.updateMatrixWorld(true);
     this.swordTrail.update(!!a && ['golpe', 'lanca', 'rasante', 'mergulho', 'vendaval', 'estocada', 'contra'].includes(a.k), h.tipA.getWorldPosition(V()), h.tipB.getWorldPosition(V()));
     this.tips.forEach((tr, i) => {

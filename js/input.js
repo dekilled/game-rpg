@@ -76,6 +76,7 @@ export function initInput(root) {
     if (map[e.code] || arrows[e.code]) e.preventDefault();
     keys.add(e.code);
     if (map[e.code]) press(map[e.code]);
+    if (e.code === 'KeyV') G.trocaVisao?.();
     if (e.code === 'KeyG') I.queue.push(['swipe', 'guarda', 'cima']);
     if (arrows[e.code]) I.queue.push(['swipe', 'esquiva', arrows[e.code]]);
     axes();

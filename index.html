@@ -11,7 +11,7 @@
 <body>
 <div id="stage">
   <canvas id="cena"></canvas>
-  <div id="dor"></div><div id="nums"></div>
+  <div id="tunel"></div><div id="dor"></div><div id="nums"></div>
   <div id="mira" style="display:none"><i></i></div>
 
   <div class="hud" id="estado">
@@ -23,6 +23,8 @@
   </div>
   <div class="hud" id="topo"><div id="onda"></div><div id="alvo"><span id="alvoNome"></span><div class="barra"><i id="alvoHp"></i></div></div></div>
   <div class="hud" id="qps"></div>
+  <div class="hud" id="ponto"></div>
+  <button class="hud" id="visao" aria-label="Trocar visão" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12c5-8 15-8 20 0-5 8-15 8-20 0z"/><circle cx="12" cy="12" r="3"/></svg></button>
   <button class="hud" id="pausar" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
   <div class="hud" id="licao" hidden><small id="ln"></small><b id="lt"></b><p id="ld"></p><button id="pular">Pular</button></div>
   <div class="hud" id="combo"><b>0</b> golpes</div>
@@ -65,8 +67,8 @@
         <li><b>Voando:</b> atacar faz o rasante. Esquiva para os lados é tonneau, para cima looping, para baixo reversão. Segure o direcional para o mesmo lado para sair limpo. Impulso para cima dá altura, para a frente velocidade. Guarda freia e fecha a curva. Descer plana até pousar.</li>
         <li><b>Técnicas:</b> atacar correndo é estocada. Rajada empurra e devolve tiros. Segurar Flecha carrega. Deslizar Guarda para cima agarra, Atacar arremessa.</li>
         <li><b>Na hora certa:</b> guarda apara e devolve tiros, esquiva desacelera o tempo. Logo depois, Atacar vira contragolpe.</li>
-        <li><b>Câmera:</b> tocar em Alvo prende ou solta. Deslizar Alvo para os lados troca de inimigo.</li>
-        <li><b>Teclado:</b> WASD, Espaço asa, C desce, Shift voo, J ataque, K e setas esquiva, L guarda, G agarra, O rajada, I flecha, Q alvo, U vendaval.</li>
+        <li><b>Câmera:</b> tocar em Alvo prende ou solta. Deslizar Alvo para os lados troca de inimigo. O olho, ao lado da pausa, liga a primeira pessoa.</li>
+        <li><b>Teclado:</b> WASD, Espaço asa, C desce, Shift voo, J ataque, K e setas esquiva, L guarda, G agarra, O rajada, I flecha, Q alvo, U vendaval, V visão.</li>
       </ul></details>
     <div class="acoes"><button id="voltar" class="forte">Continuar</button><button id="irTreino">Treino</button><button id="irCombate">Combate</button><button id="sair">Sair</button></div>
   </section>

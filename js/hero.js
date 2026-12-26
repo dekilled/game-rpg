@@ -97,7 +97,10 @@ export function makeHero(scene) {
   const wing = { y: 1.2, z: .95, f: -1.25, t: .3 };
   let hairLag = 0;
   return {
-    root, lean, J, wings, tipA, tipB,
+    root, lean, J, wings, tipA, tipB, head,
+    // Em primeira pessoa somem a cabeça e, voando, o tronco, que ficariam colados na câmera.
+    dentro(cabeca, tronco, bracos) { head.visible = !cabeca; chest.children[0].visible = !tronco; J.armL.visible = J.armR.visible = !bracos; if (tronco) J.armR.position.set(-.34, .52, .3); else J.armR.position.set(-.185, .29, 0);
+      wings.forEach((w, i) => { const l = i ? -1 : 1; if (tronco) w.mirror.position.set(l * .76, .88, .12); else w.mirror.position.set(l * .06, .24, -.13); }); },
     // pose: { junta: [x, y, z] }. O que faltar volta para zero.
     pose(p, k, dt) {
       for (const n of names) { const t = p[n] || [0, 0, 0], c = cur[n]; for (let i = 0; i < 3; i++) c[i] = damp(c[i], t[i], k, dt); J[n].rotation.set(...c); }

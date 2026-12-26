@@ -70,7 +70,7 @@ export function updateFx(dt) {
     w.m.scale.setScalar(w.r * (1 - (1 - k) ** 3) + .01); w.m.material.opacity = (1 - k) * .85;
   }
   // Riscos de vento em alta velocidade.
-  const P = G.player, sp = P.v.length(), k = G.opt.calma ? 0 : clamp((sp - 17) / 16, 0, 1);
+  const P = G.player, sp = P.v.length(), k = G.opt.calma ? 0 : clamp((sp - (G.fp ? 11 : 17)) / 16, 0, 1);
   streaks.visible = k > 0;
   if (k > 0) {
     D.copy(P.v).normalize(); Q.setFromUnitVectors(Z, D);

@@ -43,7 +43,46 @@ function setFov(f, k) {
   if (view.w < view.h) f = Math.min(88, f * 1.2);
   cam.fov = lerp(cam.fov, f, k); if (Math.abs(camera.fov - cam.fov) > .02) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
 }
+// ---------- primeira pessoa ----------
+const olho = { off: V(), rot: 0, gira: false, e: new T.Euler(0, 0, 0, 'YXZ'), q: new T.Quaternion(), meia: new T.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI) };
+const manobra = () => P.act?.k === 'manobra' ? P.act : null;
+// Com "menos efeitos", as acrobacias são vistas de fora, para não enjoar.
+const pelosOlhos = () => G.opt.olhos && G.mode !== 'menu' && !P.dead && !(G.opt.calma && ['tonneau', 'looping', 'reversao', 'mortal'].includes(manobra()?.nome));
+G.trocaVisao = () => { G.opt.olhos = !G.opt.olhos; save('opt', G.opt); I.lookT = -9; $('visao').setAttribute('aria-pressed', G.opt.olhos); };
+function cameraOlhos(dt, entrou) {
+  const fly = P.mode === 'fly', a = manobra(), gira = fly && ['looping', 'reversao'].includes(a?.nome), calma = G.opt.calma, sens = 2.9 / Math.min(view.w, view.h);
+  if (olho.gira && !gira) { cam.yaw = P.yaw; cam.pitch = -P.pitch; } // a manobra terminou: a vista continua de onde parou
+  olho.gira = gira;
+  cam.yaw -= I.lookX * sens; cam.pitch = clamp(cam.pitch + I.lookY * sens * .8, -1.35, 1.35); I.lookX = I.lookY = 0;
+  const livre = G.time - I.lookT > (fly ? .7 : 1.6), t = P.lock;
+  if (t && livre) {
+    const d = V().copy(t.c).sub(camera.position);
+    if (d.length() > 1.5) { cam.yaw += clamp(angDiff(cam.yaw, yawOf(d)) * (1 - Math.exp(-5 * dt)), -2.6 * dt, 2.6 * dt); cam.pitch = damp(cam.pitch, clamp(-Math.atan2(d.y, Math.hypot(d.x, d.z)), -1.1, 1.1), 5, dt); }
+  } else if (fly && livre) { cam.yaw = dampAng(cam.yaw, P.yaw, 9, dt); cam.pitch = damp(cam.pitch, .04 - P.pitch * .9, 8, dt); }
+  else if (P.act?.k === 'mergulho') cam.pitch = damp(cam.pitch, .95, 5, dt);
+  else if (P.act?.k === 'golpe') cam.yaw = dampAng(cam.yaw, P.yaw, 4, dt);
+  else if (livre && !fly) { cam.yaw -= I.sx * 1.1 * dt; if (Math.hypot(I.sx, I.sy) > .2) cam.pitch = damp(cam.pitch, .06, 1.2, dt); }
+  // O horizonte inclina na curva, menos do que o corpo, e só gira inteiro nas acrobacias.
+  olho.rot = damp(olho.rot, fly && !gira ? P.roll * (calma ? .1 : .42) : 0, 9, dt);
+  const mola = calma || P.mode !== 'hover' ? 0 : clamp(-P.leanX, 0, 1.2) * .13; // freada: a vista levanta e balança com o corpo
+  olho.e.set((gira ? -P.pitch : cam.pitch - mola) + (a?.nome === 'mortal' ? P.spinX : 0), gira ? P.yaw : cam.yaw, olho.rot + (fly && a ? P.spinZ : 0));
+  olho.q.setFromEuler(olho.e); camera.quaternion.copy(olho.q).multiply(olho.meia);
+  // Voando, o ponto de vista acompanha o corpo deitado; em pé, segue a cabeça com o balanço amaciado.
+  const alvo = V();
+  if (fly) alvo.set(0, .14, .3).applyQuaternion(olho.q);
+  else { P.h.head.localToWorld(alvo.set(0, .13, .06)).sub(P.c).addScaledVector(fwd(cam.yaw), .08); alvo.y -= P.bob * .6; if (a) alvo.set(0, .6 - Math.sin(clamp(a.t / a.dur, 0, 1) * Math.PI) * (a.nome === 'rola' ? .75 : .1), 0); }
+  if (entrou || gira) olho.off.copy(alvo); else for (const k of ['x', 'y', 'z']) olho.off[k] = damp(olho.off[k], alvo[k], 14, dt);
+  camera.position.copy(P.c).add(olho.off); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + .3);
+  if (G.shake > 0 && !calma) { const s = G.shake * .1; camera.position.add(V(rnd(-s, s), rnd(-s, s), rnd(-s, s))); }
+  // Bordas escurecem nos giros: ajuda contra enjoo.
+  set('giro', !!a && a.nome !== 'surto', v => stage.classList.toggle('giro', v));
+  cam.look.set(P.c.x, P.c.y + .65, P.c.z); cam.d = .6; cam.dist = 5.5; // ao sair, a câmera recua a partir da cabeça
+  setFov(72 + (calma ? 0 : clamp((P.v.length() - 11) / 22, 0, 1) * 16), entrou ? 1 : 1 - Math.exp(-4 * dt));
+}
 function updateCamera(dt) {
+  const antes = G.fp; G.fp = pelosOlhos();
+  if (antes !== G.fp) { stage.classList.toggle('olhos', G.fp); camera.near = G.fp ? .06 : .1; camera.updateProjectionMatrix(); P.h.dentro(G.fp, G.fp && P.mode === 'fly', G.fp && P.mode === 'fly'); if (!G.fp) { set('giro', false, () => stage.classList.remove('giro')); olho.gira = false; if (P.mode === 'fly') { cam.yaw = P.yaw; } } }
+  if (G.fp) return cameraOlhos(dt, !antes);
   if (G.mode === 'menu') {
     const wide = view.w > view.h, a = Math.sin(G.time * .18) * .7 + .5, s = wide ? 1.25 : 0, d = wide ? 4.3 : 5.6;
     camera.position.set(P.c.x + Math.sin(a) * d, P.c.y + .5, P.c.z + Math.cos(a) * d);
@@ -145,6 +184,7 @@ const LESSONS = [
   ['voo', 'Voe rápido', 'Toque em VOAR. O direcional passa a inclinar, subir e mergulhar.'],
   ['pousa', 'Pouse em pé', 'Segure DESCER até ela tocar o chão. Funciona voando ou pairando.'],
   ['anel', 'Passe por 3 anéis de vento', 'Decole e voe de novo. IMPULSO mirando para cima dá altura, mirando para a frente dá velocidade.', 3],
+  ['olhos', 'Visão de pássaro', 'Toque no olho, ao lado da pausa, e passe por um anel vendo pelos olhos dela. Toque de novo para voltar.'],
   ['freada', 'Freada no ar', 'Voando com velocidade, toque em PAIRAR. Ela joga as pernas à frente e freia batendo as asas.'],
   ['tonneau_ok', 'Tonneau limpo', 'Voando, deslize ESQUIVA para um lado e segure o direcional para o mesmo lado até terminar.'],
   ['looping_ok', 'Looping limpo', 'Voando com velocidade, deslize ESQUIVA para cima e segure o direcional para cima até completar.'],
@@ -212,7 +252,7 @@ async function full() {
   try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { /* o giro por CSS cobre este caso */ }
   resize();
 }
-const OPTS = [['asas', 'Voar com asas (desligado: magia)'], ['trava', 'Trava de câmera automática'], ['inverter', 'Inverter subir e descer no voo'], ['girar', 'Jogar deitado (paisagem)'], ['som', 'Som'], ['calma', 'Menos tremor e efeitos de câmera'], ['medidor', 'Mostrar quadros por segundo']];
+const OPTS = [['asas', 'Voar com asas (desligado: magia)'], ['trava', 'Trava de câmera automática'], ['inverter', 'Inverter subir e descer no voo'], ['girar', 'Jogar deitado (paisagem)'], ['som', 'Som'], ['calma', 'Menos tremor e giros de câmera (anti-enjoo)'], ['medidor', 'Mostrar quadros por segundo']];
 $('opcoes').innerHTML = OPTS.map(([k, t]) => `<label><span>${t}</span><input type="checkbox" id="o-${k}"></label>`).join('');
 for (const [k] of OPTS) { const e = $('o-' + k); e.checked = G.opt[k]; e.onchange = () => { G.opt[k] = e.checked; save('opt', G.opt); sujo = true; medir(0); if (k === 'girar') resize(); }; }
 const VELS = { calma: 'Calma', media: 'Média', rapida: 'Rápida' };
@@ -224,6 +264,7 @@ let certeza = 0;
 $('zerar').onclick = () => { if (Date.now() - certeza > 3000) { certeza = Date.now(); $('zerar').textContent = 'Toque de novo'; setTimeout(() => $('zerar').textContent = 'Zerar', 3000); return; } certeza = 0; Object.assign(G, { nivel: 1, xp: 0, voo: 1, vxp: 0 }); guarda(); P.fol = Math.min(P.fol, P.folMax); $('zerar').textContent = 'Zerado'; };
 $('treinar').onclick = () => { start('treino'); full(); }; $('lutar').onclick = () => { start('combate'); full(); };
 // pointerdown: com outro dedo na tela o navegador não gera clique
+$('visao').onpointerdown = e => { e.preventDefault(); G.trocaVisao(); }; $('visao').setAttribute('aria-pressed', G.opt.olhos);
 $('pausar').onpointerdown = e => { e.preventDefault(); panel('pausa'); }; $('pausar').onclick = () => { if (!G.paused) panel('pausa'); }; $('voltar').onclick = () => { startAudio(); panel(null); };
 $('irTreino').onclick = () => start('treino'); $('irCombate').onclick = $('denovo').onclick = () => start('combate'); $('sair').onclick = $('sair2').onclick = menu;
 $('pular').onpointerdown = () => { lesson++; showLesson(); }; $('pular').onkeydown = e => { if (e.code === 'Enter') { lesson++; showLesson(); } };
