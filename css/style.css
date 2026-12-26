@@ -69,6 +69,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 #bGuarda{--x:214px;--y:14px;--s:62px}#bFlecha{--x:192px;--y:88px;--s:58px}#bAlvo{--x:178px;--y:158px;--s:54px}
 #bRajada{--x:258px;--y:86px;--s:58px}.b.pulsa{animation:pulsa .5s infinite alternate}@keyframes pulsa{to{background:#c98512;border-color:#fff;transform:scale(1.09)}}
 #bDescer{--x:284px;--y:14px;--s:62px}.b.some{display:none}
+#bArma{--x:246px;--y:150px;--s:58px}#bArma.vazia{opacity:.6;border-style:dashed}#bAcao{--x:284px;--y:14px;--s:66px;background:#c98512e6;border-color:#fff}
 #bEspecial{--x:92px;--y:190px;--s:66px;opacity:.45}#bEspecial.cheio{opacity:1;color:#2b1a00;background:var(--sol);border-color:#fff;text-shadow:none}
 
 .panel{position:absolute;z-index:3}
@@ -91,3 +92,4 @@ button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid
 summary{min-height:44px;line-height:44px;color:var(--sol)}ul{margin:0;padding-left:18px}li{margin-bottom:6px;font-size:15px}
 @media(min-width:700px) and (min-aspect-ratio:1/1){#inicio{padding:0 6vw 9vh;justify-content:center;background:linear-gradient(90deg,#0b2529b8,#0b252900 60%)}}
 @media(prefers-reduced-motion:reduce){#mira i,#dor.on{animation:none}.b.pulsa{animation:none;background:#c98512}}
+#inicio .acoes{max-width:400px}

@@ -17,3 +17,12 @@ Para rodar: sirva a pasta com qualquer servidor estático (`python3 -m http.serv
 | `js/fx.js` | Partículas, rastros e som |
 
 `lib/three.module.min.js` é o Three.js 0.160.0 (licença MIT em `lib/three.LICENSE`).
+
+## Outros personagens
+
+Armas e interações não dependem da elfa. Um personagem novo precisa das mesmas juntas (`pelvis`, `chest`, `head`, `arm`, `elbow`, `hand`, `leg`, `knee`, `foot`, com `L` e `R`):
+
+- `js/corpo.js`: mãos que alcançam um ponto e agachar com os pés plantados. Mede o próprio esqueleto.
+- `js/armas.js`: sacar, guardar, empunhar com uma ou duas mãos, puxar a corda do arco.
+- `js/objetos.js`: baú, itens e porta. O ator precisa ter `p`, `v`, `yaw`, `corpo`, `ars` e `ganha(item)`.
+- `makeHero(scene, { altura })`: altura em metros.

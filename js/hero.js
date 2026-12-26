@@ -12,10 +12,12 @@ function feather(len, w) {
   return new T.ShapeGeometry(s, 5);
 }
 
-export function makeHero(scene) {
+// O modelo foi desenhado com 1,79 m. A altura escolhida vira escala, e passada, alcance e armas acompanham.
+export const MODELO = 1.79;
+export function makeHero(scene, { altura = 1.6 } = {}) {
   const mat = toon(), wingMat = toon({ side: T.DoubleSide }), J = {};
   const root = new T.Group(), lean = new T.Group(), body = new T.Group();
-  root.rotation.order = 'YXZ'; root.add(lean); lean.add(body); body.position.y = -1; scene.add(root);
+  root.rotation.order = 'YXZ'; root.add(lean); lean.add(body); body.position.y = -1; root.scale.setScalar(altura / MODELO); scene.add(root);
   const joint = (name, parent, x, y, z, parts) => {
     const g = J[name] = new T.Group(); g.position.set(x, y, z); parent.add(g);
     if (parts) g.add(solid(merge(parts), mat)); return g;
@@ -63,14 +65,6 @@ export function makeHero(scene) {
     const leaf = new T.Group(); g.add(leaf);
     leaf.add(solid(merge([{ g: feather(.38, .125), c: GOLD, c2: i % 2 ? GREEN : GREEN2 }]), wingMat, false)); skirt.push({ g: leaf, a });
   }
-  // Espada: lâmina em +Z a partir da mão direita.
-  const sword = new T.Group(); J.handR.add(sword); sword.position.y = -.03;
-  sword.add(solid(merge([
-    { g: new T.OctahedronGeometry(.5), c: '#dffdf4', p: [0, 0, .62], s: [.03, .085, 1.02] }, { g: new T.OctahedronGeometry(.5), c: '#54d8bd', p: [0, 0, .55], s: [.045, .02, .75] },
-    { g: cap(.017, .17), c: LEATHER, p: [0, 0, -.01], r: [Math.PI / 2, 0, 0] }, { g: new T.TorusGeometry(.085, .016, 5, 14, Math.PI), c: GOLD, p: [0, 0, .06], r: [0, Math.PI / 2, -Math.PI / 2] },
-    { g: sph(.026), c: GOLD, p: [0, 0, -.13] }]), mat));
-  const tipA = new T.Object3D(), tipB = new T.Object3D(); tipA.position.z = .3; tipB.position.z = 1.12; sword.add(tipA, tipB);
-
   const wings = [], W1 = '#fffdf4', W2 = '#a9ead6', W3 = '#1f9c8c';
   for (const s of [1, -1]) {
     const mirror = new T.Group(); mirror.scale.x = s; mirror.position.set(s * .06, .24, -.13); chest.add(mirror);
@@ -97,7 +91,7 @@ export function makeHero(scene) {
   const wing = { y: 1.2, z: .95, f: -1.25, t: .3 };
   let hairLag = 0;
   return {
-    root, lean, J, wings, tipA, tipB, head,
+    root, lean, J, wings, head, esc: altura / MODELO,
     // Em primeira pessoa somem a cabeça e, voando, o tronco, que ficariam colados na câmera.
     dentro(cabeca, tronco, bracos) { head.visible = !cabeca; chest.children[0].visible = !tronco; J.armL.visible = J.armR.visible = !bracos; if (tronco) J.armR.position.set(-.34, .52, .3); else J.armR.position.set(-.185, .29, 0);
       wings.forEach((w, i) => { const l = i ? -1 : 1; if (tronco) w.mirror.position.set(l * .76, .88, .12); else w.mirror.position.set(l * .06, .24, -.13); }); },

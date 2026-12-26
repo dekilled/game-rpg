@@ -3,7 +3,9 @@ import { T, G, V, clamp, lerp, damp, dampAng, angDiff, fwd, yawOf, rnd } from '.
 import { I, initInput, layout, view, clearInput } from './input.js';
 import { buildWorld, updateWorld, floorAt, ground, blocked, rings } from './world.js';
 import { initFx, updateFx, startAudio, windSound, snd } from './fx.js';
+import { CONJUNTOS } from './armas.js';
 import { Player, ABRE, folAt, tetoAt, maxAt, tempoAt } from './player.js';
+import { montaObjetos, zeraObjetos, atualizaObjetos } from './objetos.js';
 import { Enemy, updateShots, clearAll } from './enemies.js';
 
 const $ = id => document.getElementById(id);
@@ -21,7 +23,7 @@ renderer.shadowMap.enabled = true; renderer.toneMapping = T.ACESFilmicToneMappin
 let res = 1, graf, sujo = true;
 const scene = G.scene = new T.Scene(), camera = G.camera = new T.PerspectiveCamera(60, 1, .1, 900);
 const cam = G.cam = { yaw: 0, pitch: .2, dist: 6, d: 6, look: V(), fov: 60 };
-buildWorld(scene); initFx(scene); const P = G.player = new Player(scene);
+buildWorld(scene); montaObjetos(scene); initFx(scene); const P = G.player = new Player(scene);
 
 // Mostra o modo gráfico e os quadros que o aparelho está entregando de verdade.
 function medir(fps) { $('qps').textContent = G.opt.medidor ? GRAF[G.opt.qualidade].nome + (fps ? ` · ${Math.round(fps)} q/s` : '') : ''; }
@@ -48,6 +50,7 @@ const olho = { off: V(), rot: 0, gira: false, e: new T.Euler(0, 0, 0, 'YXZ'), q:
 const manobra = () => P.act?.k === 'manobra' ? P.act : null;
 // Com "menos efeitos", as acrobacias são vistas de fora, para não enjoar.
 const pelosOlhos = () => G.opt.olhos && G.mode !== 'menu' && !P.dead && !(G.opt.calma && ['tonneau', 'looping', 'reversao', 'mortal'].includes(manobra()?.nome));
+G.guardaOpt = () => save('opt', G.opt);
 G.trocaVisao = () => { G.opt.olhos = !G.opt.olhos; save('opt', G.opt); I.lookT = -9; $('visao').setAttribute('aria-pressed', G.opt.olhos); };
 function cameraOlhos(dt, entrou) {
   const fly = P.mode === 'fly', a = manobra(), gira = fly && ['looping', 'reversao'].includes(a?.nome), calma = G.opt.calma, sens = 2.9 / Math.min(view.w, view.h);
@@ -123,6 +126,7 @@ const arrows = Array.from({ length: 6 }, () => { const e = document.createElemen
 const pr = V();
 const project = p => { pr.copy(p).project(camera); return { x: (pr.x * .5 + .5) * view.w, y: (-pr.y * .5 + .5) * view.h, behind: pr.z > 1 }; };
 let hud = {}; const set = (k, v, f) => { if (hud[k] !== v) { hud[k] = v; f(v); } };
+const ICONES = ['M20 3l-1 5L9 18l-3-3L16 4zM5 13l6 6M7.500 16.500L3 21', 'M12 3l8 3c0 7-3 12-8 15-5-3-8-8-8-15zM12 7v9M8.500 11h7', 'M5 21L15 6M13 3c3-1 7 1 8 5-3 0-5 1-6 4-2-2-4-3-7-3 0-3 2-5 5-6z', 'M6 3c10 2 13 8 12 18M6 3l12 18M3 21L14 10M10 10h4v4'];
 const ACTION = { ground: ['Saltar', 'Decolar'], fall: ['Abrir asas', 'Voar'], hover: ['Subir', 'Voar'], fly: ['Impulso', 'Pairar'] };
 
 function updateHud(dt) {
@@ -137,7 +141,9 @@ function updateHud(dt) {
   set('tv', Math.round(P.tv * 50), v => $('bVoo').style.setProperty('--t', v * 2 + '%')); set('tvc', P.tv < 1 || P.mode === 'fly', v => $('bVoo').classList.toggle('tempo', v)); set('tvf', P.semVoo || (P.mode === 'fly' && P.tv * tempoAt(P.nivel) <= 4), v => $('bVoo').classList.toggle('fim', v));
   set('estol', P.mode === 'fly' ? P.aviso : 0, v => { $('estol').className = 'hud' + (v ? ' on' : '') + (v === 1 ? ' leve' : ''); $('bAsa').classList.toggle('pulsa', v > 0); if (v) $('estolT').textContent = ['', 'Subindo sem força', 'Vai perder sustentação!', 'Caindo: ganhando velocidade'][v]; });
   if (P.aviso) $('estolB').style.transform = `scaleX(${P.aviso === 3 ? 0 : P.aviso === 1 ? 1 : 1 - P.stall})`;
-  set('atk', P.preso ? 'Arremessar' : P.contra > 0 ? 'Contra!' : 'Atacar', v => { $('lAtaque').textContent = v; $('bAtaque').classList.toggle('pulsa', v !== 'Atacar'); });
+  set('atk', P.preso ? 'Arremessar' : P.arqueira ? 'Puxar' : P.contra > 0 ? 'Contra!' : 'Atacar', v => { $('lAtaque').textContent = v; $('bAtaque').classList.toggle('pulsa', v === 'Arremessar' || v === 'Contra!'); });
+  set('uso', P.alvoUso?.acao || '', v => { $('bAcao').classList.toggle('some', !v); if (v) $('lAcao').textContent = v; });
+  set('arma', P.ars.sel, v => { $('icArma').setAttribute('d', ICONES[v]); $('lArma').textContent = CONJUNTOS[v].curto || CONJUNTOS[v].nome; }); set('naMao', P.ars.naMao, v => $('bArma').classList.toggle('vazia', !v));
   set('carga', P.carga > .55 ? 2 : P.carga > .12 ? 1 : 0, v => $('bFlecha').classList.toggle('pulsa', v === 2));
   set('sp', Math.round((P.mode === 'fly' && !P.act ? P.speed : P.v.length()) * 1.8) * 2, v => $('vel').textContent = v); set('alt', Math.round(P.alt), v => $('alt').textContent = v);
   const t = P.lock; set('lock', !!t, v => { $('bAlvo').classList.toggle('ativo', v); $('alvo').classList.toggle('on', v); });
@@ -207,8 +213,18 @@ const LESSONS = [
   ['apara', 'Apare um tiro', 'Toque em GUARDA no instante em que o tiro chegar. Ele volta para quem atirou.'],
   ['perfeita', 'Esquiva perfeita', 'Esquive bem na hora do golpe e o tempo desacelera.'],
   ['contra', 'Contragolpe', 'Depois de aparar ou esquivar na hora certa, chegue perto e toque em CONTRA! enquanto o botão pulsa.'],
+  ['embainha', 'Guarde e saque a espada', 'Toque no botão da arma, ao lado de Rajada. Toque de novo para sacar.', 2],
+  ['escudo', 'Bloqueie com o escudo', 'Deslize o botão da arma para o lado até o escudo e segure GUARDA quando o tiro chegar.'],
+  ['racha', 'Machado de duas mãos', 'Deslize o botão da arma até o machado e ataque 3 vezes seguidas. O último golpe racha o chão.'],
+  ['arco_forte', 'Puxe a corda do arco', 'Deslize até o arco. Segure PUXAR para esticar a corda, até o botão pulsar, e solte.'],
+  ['pega_mesa', 'Pegue algo na mesa', 'Siga até a mesa, à direita de onde ela começa. Chegando perto, aparece o botão PEGAR.'],
+  ['pega_baixo', 'Pegue algo na pedra baixa', 'O cristal está na pedra baixa, depois da mesa. Ela se abaixa só o necessário.'],
+  ['pega_chao', 'Pegue algo no chão', 'A fruta está no pano vermelho, no chão, perto da mesa.'],
+  ['porta', 'Empurre a porta', 'Vá até a casinha de pedra e toque em EMPURRAR perto da porta.'],
+  ['bau', 'Abra o baú', 'O baú está dentro da casinha. Chegue pela frente e toque em ABRIR.'],
 ];
-const SHOOTER = ['apara', 'perfeita', 'contra'];
+const ARMAS1 = LESSONS.findIndex(l => l[0] === 'embainha');
+const SHOOTER = ['apara', 'perfeita', 'contra', 'escudo'];
 let lesson = 0, base = 0, waveN = 0, waveT = 0, spawnT = 0;
 // A explicação fica alguns segundos e se recolhe, deixando só o título. Fica no alto, longe dos controles, e não segura toques.
 let dicaT;
@@ -252,7 +268,7 @@ function panel(id) {
   stage.classList.toggle('jogando', !id); if (id) clearInput(); windSound(0, false);
 }
 function start(mode, from = 0) {
-  startAudio(); clearAll(); G.mode = mode; P.reset(); clearInput(); hud = {}; G.ev = {}; G.combo = G.slow = G.stop = G.shake = 0; for (const r of rings) r.cd = 0;
+  startAudio(); clearAll(); G.mode = mode; P.reset(); clearInput(); hud = {}; G.ev = {}; G.combo = G.slow = G.stop = G.shake = 0; zeraObjetos(); for (const r of rings) r.cd = 0;
   cam.yaw = 0; cam.pitch = .18; cam.look.copy(P.c); I.lookT = -9; spawnT = 0; lesson = from; waveN = from; waveT = 2.5;
   $('licao').hidden = true; $('onda').textContent = mode === 'treino' ? 'Treino' : ''; if (mode === 'treino') showLesson(); panel(null); resize();
 }
@@ -272,7 +288,7 @@ document.querySelectorAll('.grafico').forEach(b => b.onclick = () => { const k =
 qualidade();
 let certeza = 0;
 $('zerar').onclick = () => { if (Date.now() - certeza > 3000) { certeza = Date.now(); $('zerar').textContent = 'Toque de novo'; setTimeout(() => $('zerar').textContent = 'Zerar', 3000); return; } certeza = 0; Object.assign(G, { nivel: 1, xp: 0, voo: 1, vxp: 0 }); guarda(); P.fol = Math.min(P.fol, P.folMax); $('zerar').textContent = 'Zerado'; };
-$('treinar').onclick = () => { start('treino'); full(); }; $('lutar').onclick = () => { start('combate'); full(); };
+$('treinar').onclick = () => { start('treino'); full(); }; $('armas').onclick = () => { start('treino', ARMAS1); full(); }; $('irArmas').onclick = () => start('treino', ARMAS1); $('lutar').onclick = () => { start('combate'); full(); };
 // pointerdown: com outro dedo na tela o navegador não gera clique
 $('visao').onpointerdown = e => { e.preventDefault(); G.trocaVisao(); }; $('visao').setAttribute('aria-pressed', G.opt.olhos);
 $('pausar').onpointerdown = e => { e.preventDefault(); panel('pausa'); }; $('pausar').onclick = () => { if (!G.paused) panel('pausa'); }; $('voltar').onclick = () => { startAudio(); panel(null); };
@@ -290,7 +306,7 @@ G.step = real => {
   P.update(dtP); for (const e of [...G.enemies]) if (e.alive) e.update(dtE); G.enemies = G.enemies.filter(e => e.alive); updateShots(dtE);
   if (G.mode === 'treino') training(real); if (G.mode === 'combate') waves(real);
   updateFx(dtP); updateCamera(real); updateWorld(real); if (G.mode !== 'menu') { camera.updateMatrixWorld(); updateHud(real); }
-  windSound(P.v.length(), P.air && G.mode !== 'menu');
+  atualizaObjetos(real, P, G.mode === 'menu' ? null : P.alvoUso); windSound(P.v.length(), P.air && G.mode !== 'menu');
 };
 G.renderer = renderer; G.render = () => renderer.render(scene, camera);
 // Reduz a resolução e depois as sombras se o aparelho não segurar o ritmo.

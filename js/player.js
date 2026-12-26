@@ -5,11 +5,17 @@ import { makeHero, POSES, SLASH, gait, passada } from './hero.js';
 import { floorAt, collide, rings, WATER } from './world.js';
 import { burst, wave, snd, buzz, Trail } from './fx.js';
 import { shoot, blowShots } from './enemies.js';
+import { Corpo, olhaPara } from './corpo.js';
+import { Arsenal, CONJUNTOS } from './armas.js';
+import { perto, comeca, age, poseUso } from './objetos.js';
 
 const UP = V(0, 1, 0), PI2 = Math.PI * 2;
 // s: desenho do corte, hit: momento do dano, end: fim do golpe, d: dano
 const GROUND = [{ s: 'dir', hit: .15, end: .38, d: 9 }, { s: 'esq', hit: .14, end: .36, d: 10 }, { s: 'cima', hit: .24, end: .58, d: 18, kb: 12 }];
 const AIR = [{ s: 'dir', hit: .13, end: .34, d: 8 }, { s: 'esq', hit: .13, end: .32, d: 8 }, { s: 'dir', hit: .2, end: .44, d: 12, giro: true }, { s: 'cima', hit: .24, end: .56, d: 16, spike: true }];
+// Machado: golpes lentos, largos e pesados. O terceiro racha o chão.
+const MACHADO = [{ s: 'dir', hit: .3, end: .68, d: 22, r: 3.7, stop: .09 }, { s: 'esq', hit: .28, end: .64, d: 24, r: 3.7, stop: .09 }, { s: 'cima', hit: .42, end: .95, d: 42, r: 3.6, kb: 15, stop: .14, racha: true }];
+const MACHADO_AR = [{ s: 'dir', hit: .26, end: .58, d: 20, r: 3.6, giro: true }, { s: 'esq', hit: .24, end: .54, d: 20, r: 3.6 }, { s: 'cima', hit: .3, end: .7, d: 34, r: 3.6, spike: true }];
 const COST = { rola: 12, tonneau: 14, looping: 24, reversao: 20, mortal: 14, surto: 14 };
 // Freada: tempo para jogar as pernas à frente e duração de cada batida contra o vento.
 const ARMA = .24, BATE = .56;
@@ -38,17 +44,17 @@ const armOnly = ({ chest, armR, elbowR, handR }) => ({ chest, armR, elbowR, hand
 
 export class Player {
   constructor(scene) {
-    this.h = makeHero(scene); this.p = V(); this.v = V(); this.c = V();
+    this.h = makeHero(scene); this.corpo = new Corpo(this.h); this.ars = new Arsenal(this.corpo); this.p = V(); this.v = V(); this.c = V();
     this.swordTrail = new Trail(scene, '#b8fff0', 14, .85);
     this.tips = [new Trail(scene, '#ffffff', 26, .55), new Trail(scene, '#ffffff', 26, .55)];
     this.blob = new T.Mesh(new T.CircleGeometry(.62, 20), new T.MeshBasicMaterial({ color: '#18202e', transparent: true, opacity: .4, depthWrite: false }));
     this.blob.rotation.x = -Math.PI / 2; scene.add(this.blob);
-    this.reset();
+    this.tips0 = [this.h.J.handR, this.h.J.handR]; this.reset();
   }
   reset() {
     this.p.set(0, floorAt(0, -8), -8); this.v.set(0, 0, 0);
-    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0, freia: null, rente: 0, bate: null, espera: 0, cansada: false, fase: 0, pede: false, sobe: 0, desce: 0, mola: 0, leanV: 0, tv: 1, semVoo: false, embala: 0, embalo: 0, tropeco: 0, flareV: 0, flareT: 0, trilho: null });
-    this.c.copy(this.p).y += 1;
+    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0, freia: null, rente: 0, bate: null, espera: 0, cansada: false, fase: 0, pede: false, sobe: 0, desce: 0, mola: 0, leanV: 0, tv: 1, semVoo: false, embala: 0, embalo: 0, tropeco: 0, corda: null, alvoUso: null, sel0: 0, flareV: 0, flareT: 0, trilho: null });
+    this.ars.equipa(clamp(G.opt.arma | 0, 0, CONJUNTOS.length - 1), true); this.c.copy(this.p).y += 1;
   }
   get voo() { return G.mode === 'treino' ? 10 : G.voo; }
   get nivel() { return G.mode === 'treino' ? 10 : (G.nivel + G.voo) / 2; }
@@ -93,15 +99,19 @@ export class Player {
       if (b === 'ataque') this.atkHeld = k === 'down';
       if (this.dead) continue;
       const busy = this.act && !['pouso', 'rasante'].includes(this.act.k);
-      if (k === 'swipe') { if (b === 'esquiva') this.dodge(x); else if (b === 'alvo') { if (x === 'dir' || x === 'esq') this.switchLock(x === 'dir' ? 1 : -1); } else if (b === 'guarda' && x === 'cima') { this.guard = 0; if (!busy) this.agarra(); } }
+      if (k === 'swipe') { if (b === 'arma') { if (!busy || this.act.k !== 'interage') this.trocaArma(x === 'esq' || x === 'baixo' ? -1 : 1); } else if (b === 'esquiva') this.dodge(x); else if (b === 'alvo') { if (x === 'dir' || x === 'esq') this.switchLock(x === 'dir' ? 1 : -1); } else if (b === 'guarda' && x === 'cima') { this.guard = 0; if (!busy) this.agarra(); } }
       else if (k === 'up') {
         if (b === 'guarda') this.guard = 0;
+        if (b === 'arma' && !x && !busy && !this.corda) { this.ars.alterna(); emit('embainha'); }
+        if ((b === 'flecha' || b === 'ataque') && this.corda) this.corda.solto = true;
         if (b === 'esquiva' && !x) this.dodge(null);
         if (b === 'alvo' && !x) this.toggleLock();
         if (b === 'flecha' && this.carga) { const c = this.carga; this.carga = 0; if (!busy && !this.preso) this.arrow(c > .55); }
         if (b === 'asa' && this.mode === 'ground' && !busy && this.asaT < .24) { this.v.y = 9.5; this.p.y += .05; this.setMode('fall'); snd('asa'); }
       } else if (b === 'ataque') this.buf = .28;
       else if (b === 'guarda') this.guard = 1e-6;
+      else if (b === 'acao') { if (!busy && this.mode === 'ground' && this.alvoUso) this.interage(this.alvoUso); }
+      else if (b === 'flecha' && this.arqueira) this.puxa();
       else if (b === 'flecha') { if (!busy && !this.shootT && !this.preso) this.carga = 1e-6; }
       else if (b === 'rajada') { if (!busy && !this.preso && this.spend(18)) this.start({ k: 'rajada', dur: .46 }); }
       else if (b === 'especial') { if (this.foco >= 100 && (!busy || this.act.k === 'golpe')) this.start({ k: 'vendaval', dur: 1.3, tick: 0 }); }
@@ -208,6 +218,34 @@ export class Player {
     if (go('surto', { dur: .48, side, v, i: [.02, .38] }) && this.mode !== 'fall') this.setMode('hover');
   }
 
+  // ---------- armas e objetos ----------
+  get arqueira() { return this.ars.conj.id === 'arco'; }
+  trocaArma(n) {
+    const m = CONJUNTOS.length; this.corda = null; this.carga = 0; this.ars.muda((this.ars.sel + n + m) % m, true); G.opt.arma = this.ars.sel; G.guardaOpt?.(); G.toast(this.ars.conj.nome); emit('troca');
+  }
+  puxa() { if (this.corda || this.act || this.preso || this.shootT) return; if (!this.ars.naMao && !this.ars.ocupado) this.ars.alterna(); this.guard = 0; this.corda = { t: 0, solto: false }; snd('guarda'); }
+  // Direção do tiro de arco: o alvo travado ou à frente. Em primeira pessoa, para onde ela olha.
+  mira3() { const t = this.target(70); return t ? V().copy(t.c).sub(this.c).normalize() : G.fp ? fwd(G.cam.yaw, -G.cam.pitch) : fwd(this.yaw, this.mode === 'fly' ? this.pitch : 0); }
+  // Corda: pega a flecha, encaixa e puxa enquanto o botão está preso. Soltou cedo, ela completa um tiro curto.
+  tensiona(dt) {
+    this.folga = Math.max(0, (this.folga || 0) - dt);
+    const c = this.corda; if (!c) return; if (this.act && this.act.k !== 'pouso') { this.corda = null; this.carga = 0; return; }
+    if (this.ars.ocupado || !this.ars.naMao) return;
+    const t0 = c.t; c.t += dt * (c.solto ? 1.9 : 1); this.carga = Math.max(1e-6, c.t - .18); if (t0 <= .3 && c.t > .3) snd('corda');
+    const d = c.d = this.mira3(); if (this.mode !== 'fly' && !G.fp) this.yaw = dampAng(this.yaw, yawOf(d), 14, dt);
+    if (c.solto && c.t > .46) {
+      const f = clamp((c.t - .4) / .45, 0, 1), t = this.target(70); this.corda = null; this.carga = 0; this.folga = .28; this.miraF = d;
+      if (!this.spend(Math.round(lerp(4, 10, f)))) return;
+      shoot({ p: V().copy(this.c).addScaledVector(d, .9).add(V(0, .38, 0)), v: V().copy(d).multiplyScalar(lerp(42, 72, f) + (this.mode === 'fly' ? this.speed * .5 : 0)), dmg: Math.round(lerp(10, 38, f)), friendly: true, home: t, turn: lerp(6, 3, f), color: f > .9 ? '#fff0a8' : '#e9fff4', size: lerp(.14, .3, f), seen: f > .9 ? new Set() : null });
+      this.shootT = .22; snd('solta'); snd('flecha'); buzz(f > .9 ? 22 : 12); if (f > .9) { emit('flechaforte'); emit('arco_forte'); wave(V().copy(this.c).addScaledVector(d, 1).add(V(0, .38, 0)), '#fff0a8', 1.6, .25, G.camera.quaternion); } emit('flecha');
+    }
+  }
+  interage(o) { this.guard = 0; this.carga = 0; this.corda = null; this.start({ k: 'interage', dur: 99, a: comeca(this, o) }); }
+  ganha(i) {
+    if (i.ganho === 'vida') this.hp = Math.min(100, this.hp + 25); else if (i.ganho === 'foco') this.gain(35); else this.fol = Math.min(this.folMax, this.fol + 40);
+    G.toast(`${i.nome}: +${i.ganho}`, 'bom'); snd('perfeita'); burst(this.c, '#c9ffe9', 10, 4, .08, .5, -2);
+  }
+
   arrow(forte) {
     if (!this.spend(forte ? 18 : 8)) return;
     const t = this.target(70), d = t ? V().copy(t.c).sub(this.c).normalize() : G.fp ? fwd(G.cam.yaw, -G.cam.pitch) : fwd(this.yaw, this.mode === 'fly' ? this.pitch : 0); // em primeira pessoa, vai para onde ela olha
@@ -219,8 +257,10 @@ export class Player {
   attack() {
     const a = this.act, cancela = a?.perfeita && a.t > .16 && !['looping', 'reversao'].includes(a.nome);
     if (a && !cancela && !(a.k === 'golpe' && a.t > a.m.hit + .05) && !(a.k === 'estocada' && a.t > .26) && a.k !== 'pouso') return;
+    if (this.preso) { this.buf = this.guard = this.carga = 0; return this.start({ k: 'arremesso', dur: .36 }); }
+    if (this.arqueira) { this.buf = 0; if (a?.k === 'pouso') this.act = null; this.puxa(); if (this.corda && !this.atkHeld) this.corda.solto = true; return; }
+    if (this.ars.ocupado || !this.ars.naMao) { if (!this.ars.ocupado) this.ars.alterna(); this.buf = .28; return; } // de mãos vazias, atacar já saca a arma
     this.buf = 0; this.guard = 0; this.carga = 0;
-    if (this.preso) return this.start({ k: 'arremesso', dur: .36 });
     if (this.contra > 0) {
       const t = this.contraDe?.alive && this.contraDe.c.distanceTo(this.c) < 7 ? this.contraDe : this.target(6, true);
       if (t) { this.contra = 0; if (this.mode === 'fly') this.setMode('hover'); this.yaw = this.faceTo(t); G.slow = Math.max(G.slow, .5); this.start({ k: 'contra', dur: .62, alvo: t, n: 0 }); snd('corte'); G.toast('Contragolpe!', 'bom'); return; }
@@ -230,8 +270,8 @@ export class Player {
       this.start({ k: 'rasante', dur: .4, seen: new Set() }); snd('corte'); return;
     }
     // Correndo ou avançando no ar, o primeiro golpe é uma estocada para onde ela já vai.
-    if (!a && (G.fp ? I.sy : this.stickDir().length()) > .7 && !this.trilho && Math.hypot(this.v.x, this.v.z) > 6) { this.yaw = yawOf(this.stickDir()); this.start({ k: 'estocada', dur: .42, seen: new Set() }); snd('corte'); snd('esquiva'); return; }
-    const list = this.air ? AIR : GROUND, n = a && a.k === 'golpe' && a.air === this.air ? (a.n + 1) % list.length : 0, t = this.target(4.8), m = list[n];
+    if (!a && (G.fp ? I.sy : this.stickDir().length()) > .7 && !this.trilho && !this.ars.tem('machado') && Math.hypot(this.v.x, this.v.z) > 6) { this.yaw = yawOf(this.stickDir()); this.start({ k: 'estocada', dur: .42, seen: new Set() }); snd('corte'); snd('esquiva'); return; }
+    const mach = this.ars.tem('machado'), list = mach ? this.air ? MACHADO_AR : MACHADO : this.air ? AIR : GROUND, n = a && a.k === 'golpe' && a.air === this.air ? (a.n + 1) % list.length : 0, t = this.target(4.8), m = list[n];
     if (t) this.yaw = this.faceTo(t); else if (G.fp) this.yaw = G.cam.yaw; else if (this.stickDir().length() > .3) this.yaw = yawOf(this.stickDir());
     this.start({ k: 'golpe', n, m, alvo: t, air: this.air, dur: m.end }); snd('corte');
   }
@@ -274,11 +314,12 @@ export class Player {
     const d = V().copy(this.c).sub(from).setY(0).normalize();
     if (this.guard > 0) {
       if (this.mode !== 'fly') this.yaw = yawOf(d) + Math.PI;
-      if (this.guard < .24) {
+      const escudo = this.ars.tem('escudo'); // com escudo, a janela para aparar é maior e o bloqueio não deixa passar dano
+      if (this.guard < (escudo ? .32 : .24)) {
         G.stop = .1; G.shake = .3; this.contra = 1.2; this.contraDe = src || null; this.gain(18); this.fol = Math.min(this.folMax, this.fol + 15); this.guard = .1; snd('apara'); buzz(35); G.toast('Aparou!', 'bom'); emit('apara');
         burst(V().copy(this.c).addScaledVector(d, -.8), '#ffe9a0', 18, 9, .1, .4); src?.stun(1.8); return 'aparou';
       }
-      this.fol = Math.max(0, this.fol - 12); this.hp = Math.max(1, this.hp - dmg * .25); snd('apara'); this.v.addScaledVector(d, 5); burst(this.c, '#ffe9a0', 6, 5, .08, .3);
+      this.fol = Math.max(0, this.fol - (escudo ? 6 : 12)); if (!escudo) this.hp = Math.max(1, this.hp - dmg * .25); snd('apara'); this.v.addScaledVector(d, escudo ? 2.5 : 5); if (escudo) emit('escudo'); burst(this.c, '#ffe9a0', 6, 5, .08, .3);
       return 'bloqueou';
     }
     this.solte(); this.carga = 0; this.hp -= dmg; this.inv = .8; G.shake = .5; G.combo = 0; snd('dor'); buzz(60); G.flash?.(); burst(this.c, '#ff6a5e', 12, 6, .1, .5);
@@ -303,12 +344,13 @@ export class Player {
     if (held) this.asaT += dt;
     this.folWait -= dt; if (this.folWait <= 0) this.fol = Math.min(this.folMax, this.fol + dt * (this.mode === 'ground' ? 30 : this.guard ? 5 : lerp(5.5, 12, (this.nivel - 1) / 9))); // planar descansa, e descansa mais rápido com a experiência
     this.tempoDeVoo(dt);
-    this.contra = Math.max(0, this.contra - dt); if (this.carga) { this.carga += dt; if (this.carga > .55 && this.carga - dt <= .55) { snd('alerta'); buzz(15); } }
+    this.contra = Math.max(0, this.contra - dt); if (this.carga && !this.corda) { this.carga += dt; if (this.carga > .55 && this.carga - dt <= .55) { snd('alerta'); buzz(15); } }
     if (this.preso && this.preso.st !== 'preso') this.preso = null;
     // Trava automática: espera um pouco depois de cada inimigo caído, para a câmera não saltar.
     if (this.lock && !this.lock.alive) { this.lock = null; this.lockT = .9; }
     this.lockT -= dt; if (G.opt.trava && !G.opt.olhos && G.mode === 'combate' && !this.lock && !this.solta && !this.dead && this.lockT <= 0) { this.lock = this.pickLock(34, .35); this.lockAuto = true; this.lockT = .3; }
     if (this.buf > 0 && !this.dead) { this.attack(); this.buf -= dt; }
+    this.tensiona(dt); this.alvoUso = this.mode === 'ground' && !this.act && !this.dead && !this.corda ? perto(this) : null;
 
     if (this.bate) { const b = this.bate, t0 = b.t; b.t += dt; if (t0 <= ARMAR && b.t > ARMAR && b.sobe) { snd('asa'); } if (b.t > ARMAR + PUXAR) { this.bate = null; this.espera = .17; if (this.pede && this.mode === 'hover' && !this.act) this.batida(); this.pede = false; } }
     if (held && drag <= .4 && !I.held.descer && !this.act && !this.dead) this.segurando(dt); else if (!held) this.cansada = false;
@@ -351,7 +393,7 @@ export class Player {
   move(dt, st, held, drag) {
     const g = this.guard > 0;
     if (this.mode === 'ground') {
-      const w = this.stickDir().normalize().multiplyScalar(this.dead || st < .08 ? 0 : (st < .6 ? lerp(.8, 1.8, st / .6) : lerp(1.8, 7.8, clamp((st - .6) / .32, 0, 1))) * (g || this.act ? .4 : 1)); // meio curso do direcional = andar
+      const w = this.stickDir().normalize().multiplyScalar(this.dead || st < .08 ? 0 : (st < .6 ? lerp(.8, 1.8, st / .6) : lerp(1.8, 7.8, clamp((st - .6) / .32, 0, 1))) * (g || this.act ? .4 : this.corda ? .55 : 1)); // meio curso do direcional = andar
       const tr = this.tropeco; // saindo do rolamento ela não para na hora: corre cambaleando até firmar
       if (tr > 0) { this.tropeco = Math.max(0, tr - dt / 1.6); if (st < .08 && !this.dead) w.copy(fwd(this.yaw)).multiplyScalar(7 * Math.min(1, tr * 1.3)); w.addScaledVector(right(this.yaw), Math.sin(this.ph * PI2) * 1.6 * tr); }
       const pega = lerp(9, 3.5, tr); this.v.x = damp(this.v.x, w.x, pega, dt); this.v.z = damp(this.v.z, w.z, pega, dt);
@@ -487,7 +529,8 @@ export class Player {
 
   runAct(a, dt) {
     const k = clamp(a.t / a.dur, 0, 1);
-    if (a.nome === 'rolamento') this.rolando(a, dt);
+    if (a.k === 'interage') { if (this.mode !== 'ground' || !age(this, a.a, dt)) this.act = null; }
+    else if (a.nome === 'rolamento') this.rolando(a, dt);
     else if (a.k === 'manobra') {
       if (a.dir && this.mode === 'fly') a.firme = (a.firme || 0) + (this.segura(a) ? dt : 0);
       if (a.nome === 'tonneau') {
@@ -518,11 +561,12 @@ export class Player {
       if (m.giro) this.spinY = PI2 * clamp(a.t / (m.hit + .12), 0, 1);
       if (!a.done && a.t >= m.hit) {
         a.done = true;
-        const n = this.strike(2.9, m.d, { kb: m.kb, spike: m.spike, hang: a.air, around: m.giro, stop: m.kb || m.spike ? .1 : .055 });
+        const n = this.strike(m.r || 2.9, m.d, { kb: m.kb, spike: m.spike, hang: a.air, around: m.giro, stop: m.stop || (m.kb || m.spike ? .1 : .055) });
+        if (m.racha) { const p = V(this.p.x, this.p.y + .12, this.p.z).addScaledVector(fwd(this.yaw), 1.6); wave(p, '#fff2c4', 4.2, .4); burst(p, '#d9c79c', 18, 8, .18, .6, 12); snd('meteoro'); buzz(35); G.shake = Math.max(G.shake, .4); emit('racha'); }
         if (n && m.spike) emit('comboaereo');
       }
       // Segurar o ataque muda o golpe: no chão lança o inimigo, no ar vira meteoro.
-      if (this.atkHeld && a.t > .27 && a.n === 0) { if (a.air && this.air) this.meteor(); else if (!a.air) this.start({ k: 'lanca', dur: .5 }); }
+      if (this.atkHeld && a.t > Math.max(.27, m.hit + .1) && a.n === 0) { if (a.air && this.air) this.meteor(); else if (!a.air) this.start({ k: 'lanca', dur: .5 }); }
     } else if (a.k === 'lanca') {
       if (!a.done && a.t > .2) { a.done = true; if (this.strike(3.2, 12, { launch: 17, stop: .09 })) emit('lanca'); snd('corte'); snd('asa'); this.p.y += .2; this.setMode('hover'); this.flap = 1; }
       this.v.set(0, a.done ? 17 * (1 - k * .7) : 0, 0);
@@ -605,14 +649,24 @@ export class Player {
     }
   }
 
+  // Mãos por cima da pose: armas, arco, escudo e objetos.
+  maos(dt) {
+    const a = this.act, c = this.corda, luta = !!a && ['golpe', 'estocada', 'lanca', 'contra', 'mergulho', 'rasante', 'dor'].includes(a.k), ocupa = !!a && !luta && !['pouso', 'interage'].includes(a.k);
+    if (this.guard > 0 && this.ars.tem('escudo') && !a) { // escudo à frente, de face para o perigo
+      const f = fwd(this.yaw, this.mode === 'fly' ? this.pitch : 0); this.corpo.pede('L', V(this.c.x, this.c.y + (G.fp ? -.08 : .2), this.c.z).addScaledVector(f, G.fp ? .5 : .42).addScaledVector(right(this.yaw), G.fp ? -.24 : -.06), { k: 26, q: olhaPara(V().copy(right(this.yaw)), UP), polo: V(1, -.8, 0) });
+    }
+    this.ars.atualiza(dt, { luta, deitada: ocupa || this.dead || !!this.preso || (this.mode === 'fly' && !luta) || (a?.k === 'interage'), puxa: c && this.ars.naMao && !this.ars.ocupado ? clamp(c.t / .85, 0, 1) : null, mira: c?.d || (this.folga > 0 && !a ? this.miraF : null) });
+    this.corpo.aplica(dt);
+  }
+
   animate(dt, held) {
     const h = this.h, a = this.act, t = G.time, m = this.mode, sp = Math.hypot(this.v.x, this.v.z);
     // wy: asa para trás, wz: asa para cima, wf: dobra da ponta
     let pose, k = 13, lean = 0, wy = 1.2, wz = .95, wf = -1.25, wk = 9, low = 0, tip, desl = 0; this.bob = 0; let asym = 0;
     if (m === 'ground') {
       if (sp > .35 && !this.dead) {
-        const u = this.ph % 1, fw = this.v.dot(fwd(this.yaw)) / sp, lado = this.v.dot(right(this.yaw)) / sp, a = passada(u, sp, fw, lado); this.ph += dt * gait(sp).hz;
-        pose = a.pose; k = 38; this.bob = -a.dip; desl = a.desl; if (Math.floor(this.ph * 2) > Math.floor((this.ph - dt * gait(sp).hz) * 2) && sp > 2.5 && !this.act) { snd('pisa'); if (sp > 6) burst(this.p, '#d8cf9a', 2, 1.6, .07, .35, 2); }
+        const u = this.ph % 1, fw = this.v.dot(fwd(this.yaw)) / sp, lado = this.v.dot(right(this.yaw)) / sp, a = passada(u, sp / h.esc, fw, lado); this.ph += dt * gait(sp / h.esc).hz;
+        pose = a.pose; k = 38; this.bob = -a.dip; desl = a.desl; if (Math.floor(this.ph * 2) > Math.floor((this.ph - dt * gait(sp / h.esc).hz) * 2) && sp > 2.5 && !this.act) { snd('pisa'); if (sp > 6) burst(this.p, '#d8cf9a', 2, 1.6, .07, .35, 2); }
       } else { pose = POSES.idle(t); this.ph = 0; }
       if (!a) this.spinZ = 0;
       if (this.tropeco > 0 && !a && sp > .35) { // corrida desengonçada: tronco adiantado, braços rodando e asas buscando equilíbrio
@@ -681,9 +735,21 @@ export class Player {
       }
     }
     if (this.guard > 0 && m !== 'fly') { pose = { ...pose, ...(m === 'ground' && sp > .35 ? soTronco(POSES.guard()) : POSES.guard()) }; k = 30; wy = -.75; wz = .1; wf = -.75; wk = 20; }
+    if (!this.act || this.act.k === 'pouso') { // cada arma muda o jeito de carregar os braços
+      const s = this.ars, corre = m === 'ground' && sp > .35, bal = corre && pose.armL ? pose.armL[0] - .1 : 0;
+      if (!s.itens.espada.mao && !s.itens.machado.mao) pose = { ...pose, ...(corre ? { armR: [.1 - bal, 0, -.16], elbowR: [Math.min(-.3, pose.elbowL?.[0] ?? -.3), 0, 0] } : m === 'ground' ? { armR: [.04, 0, -.2], elbowR: [-.28, 0, 0] } : {}), handR: [0, 0, 0] };
+      if (s.itens.escudo.mao && m !== 'fly') pose = { ...pose, armL: [(corre ? -.35 : -.25) + bal * .3, 0, .3], elbowL: [-1.15, 0, 0] };
+      if (s.itens.arco.mao && m !== 'fly') pose = { ...pose, armL: [(corre ? -.2 : -.1) + bal * .4, 0, .3], elbowL: [-.5, 0, 0], handL: [.1, 0, 0] };
+    }
+    if (this.corda) { // tronco de lado, como arqueira: ombro esquerdo para o alvo
+      const q = smooth(.1, .45, this.corda.t), tr = m === 'fly' ? .35 : 1; pose = { ...pose, ...(m === 'ground' && sp <= .35 ? { legL: [-.32, 0, .1], kneeL: [.2, 0, 0], legR: [.28, -.5, -.12], kneeR: [.22, 0, 0], footR: [-.1, 0, 0] } : {}), chest: [(pose.chest?.[0] || 0) * .4, -.95 * q * tr, 0], head: [(pose.head?.[0] || 0) * (m === 'fly' ? 1 : .4), .88 * q * tr, 0] }; k = Math.max(k, 22);
+    }
     if (this.preso) pose = { ...pose, armL: [-1.35, 0, .25], elbowL: [-.25, 0, 0], armR: [-1.35, 0, -.25], elbowR: [-.25, 0, 0], handR: [1.2, 0, 0] };
-    if ((this.shootT > .06 || this.carga > .12) && m !== 'fly') { pose = { ...pose, ...(m === 'ground' && sp > .35 ? soTronco(POSES.cast()) : POSES.cast()) }; k = 34; }
+    if ((this.shootT > .06 || this.carga > .12) && m !== 'fly' && !this.arqueira) { pose = { ...pose, ...(m === 'ground' && sp > .35 ? soTronco(POSES.cast()) : POSES.cast()) }; k = 34; }
     if (a) {
+      if (a.k === 'interage') {
+        const u = poseUso(this, a.a); if (u) { pose = u.pernas || sp <= .35 ? { ...pose, ...u.pose } : { ...pose, ...soTronco(u.pose) }; low = u.low; lean = u.lean || 0; k = u.k; }
+      }
       if (a.k === 'golpe') { pose = SLASH[a.m.s][a.t < a.m.hit * .72 ? 0 : 1]; k = 30; if (a.air) lean = .25; }
       if (a.k === 'estocada') { pose = { ...SLASH.dir[1], chest: [.1, .5, 0], armR: [-1.55, 0, .05], elbowR: [0, 0, 0], handR: [1.5, 0, 0] }; k = 34; lean = a.air || m !== 'ground' ? .9 : .45; }
       if (a.k === 'contra') { pose = SLASH[a.n % 2 ? 'esq' : 'dir'][1]; k = 34; wy = .5; wz = .5; wf = -.6; }
@@ -723,12 +789,12 @@ export class Player {
     if (this.mola > 0 && m === 'hover' && !a) { this.leanV += ((lean - this.leanX) * 95 - this.leanV * 10) * dt; this.leanX += this.leanV * dt; }
     else { this.leanX = damp(this.leanX, lean, 9, dt); this.leanV = 0; }
     h.pose(pose, k, dt); h.J.pelvis.position.x = damp(h.J.pelvis.position.x, a ? 0 : desl, k, dt); this.asym = damp(this.asym, asym, 7, dt); h.setWing(wy, wz, wf, wk, dt, tip, this.asym); h.flow(this.v.length(), m !== 'ground', this.leanX, dt);
-    h.lean.rotation.x = this.leanX; h.root.position.copy(this.c).y += this.drop + this.bob;
+    h.lean.rotation.x = this.leanX; h.root.position.copy(this.c).y += h.esc - 1 + (this.drop + this.bob) * h.esc;
     h.root.rotation.set(-this.pitch + this.spinX, this.yaw + this.spinY, this.roll * (G.fp && m === 'fly' ? G.opt.calma ? .1 : .42 : 1) + this.spinZ);
     h.root.visible = !(this.inv > 0 && !a && !this.dead && Math.sin(t * 45) > .4);
     { const voa = G.fp && m === 'fly'; h.dentro(G.fp, voa, voa && a?.k !== 'rasante'); } if (G.fp && a?.k === 'manobra' && ['rola', 'mortal', 'rolamento'].includes(a.nome)) h.root.visible = false; // o corpo girando taparia a vista
-    h.root.updateMatrixWorld(true);
-    this.swordTrail.update(!!a && ['golpe', 'lanca', 'rasante', 'mergulho', 'vendaval', 'estocada', 'contra'].includes(a.k), h.tipA.getWorldPosition(V()), h.tipB.getWorldPosition(V()));
+    h.root.updateMatrixWorld(true); this.maos(dt); h.root.updateMatrixWorld(true);
+    this.swordTrail.update(!!a && ['golpe', 'lanca', 'rasante', 'mergulho', 'vendaval', 'estocada', 'contra'].includes(a.k), ...(this.ars.fio || this.tips0).map(o => o.getWorldPosition(V())));
     this.tips.forEach((tr, i) => {
       const p = G.opt.asas ? h.wings[i].tip.getWorldPosition(V()) : V().copy(this.c).addScaledVector(right(this.yaw), i ? .5 : -.5);
       tr.update(m === 'fly' && (this.speed > 17 || a?.k === 'manobra'), p, V(p.x, p.y + .07, p.z));

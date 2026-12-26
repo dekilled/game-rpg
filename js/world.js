@@ -4,7 +4,7 @@ import { T, G, V, clamp, lerp, smooth, noise, seeded, merge } from './core.js';
 const N = 140, CELL = 4, HALF = N * CELL / 2;
 const H = new Float32Array((N + 1) * (N + 1));
 export const LIMIT = 185, CEIL = 125, WATER = -4;
-export const solids = [];
+export const solids = [], caixas = []; // caixas: paredes, porta e móveis { x, z, hx, hz, y0, y1, rad }
 const lake = V(-70, 0, 55);
 
 function shape(x, z) {
@@ -28,6 +28,7 @@ const radAt = (s, y) => s.r * lerp(s.k, 1, clamp((y - s.y0) / (s.y1 - s.y0), 0, 
 export function floorAt(x, z, y = -99) {
   let f = Math.max(ground(x, z), WATER);
   for (const s of solids) if (y >= s.y1 - 1.3 && s.y1 > f && Math.hypot(x - s.x, z - s.z) < s.r) f = s.y1;
+  for (const b of caixas) if (!b.fora && y >= b.y1 - (b.sobe ?? .5) && b.y1 > f && Math.abs(x - b.x) < b.hx + .15 && Math.abs(z - b.z) < b.hz + .15) f = b.y1;
   return f;
 }
 export function collide(p, rad = .5) {
@@ -37,6 +38,11 @@ export function collide(p, rad = .5) {
     const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz) || .01, R = radAt(s, p.y) + rad;
     if (d < R) { p.x = s.x + dx / d * R; p.z = s.z + dz / d * R; hit = true; }
   }
+  for (const b of caixas) {
+    if (b.fora || p.y > b.y1 - (b.sobe ?? .5) || p.y + 1.6 < b.y0) continue;
+    const R = Math.min(rad, b.rad ?? .4), dx = p.x - b.x, dz = p.z - b.z, px = b.hx + R - Math.abs(dx), pz = b.hz + R - Math.abs(dz);
+    if (px > 0 && pz > 0) { if (px < pz) p.x += Math.sign(dx || 1) * px; else p.z += Math.sign(dz || 1) * pz; hit = true; }
+  }
   const d = Math.hypot(p.x, p.z);
   if (d > LIMIT) { p.x *= LIMIT / d; p.z *= LIMIT / d; hit = true; }
   if (p.y > CEIL) p.y = CEIL;
@@ -44,6 +50,7 @@ export function collide(p, rad = .5) {
 }
 export function blocked(p) {
   if (p.y < ground(p.x, p.z) + .3) return true;
+  if (caixas.some(b => !b.fora && !b.baixo && p.y < b.y1 && p.y > b.y0 && Math.abs(p.x - b.x) < b.hx + .15 && Math.abs(p.z - b.z) < b.hz + .15)) return true;
   return solids.some(s => p.y < s.y1 + .2 && p.y > s.y0 && Math.hypot(p.x - s.x, p.z - s.z) < radAt(s, p.y) + .3);
 }
 

@@ -71,7 +71,7 @@ export function initInput(root) {
     } else if (p.look) { I.lookX += dx; I.lookY += dy; p.x = x; p.y = y; I.lookT = G.time; }
     else {
       I.drag[p.b] = clamp(dy / 40, -1, 1);
-      if (!p.swiped && ['esquiva', 'alvo', 'guarda'].includes(p.b) && Math.hypot(dx, dy) > SWIPE) {
+      if (!p.swiped && ['esquiva', 'alvo', 'guarda', 'arma'].includes(p.b) && Math.hypot(dx, dy) > SWIPE) {
         p.swiped = true;
         I.queue.push(['swipe', p.b, Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'dir' : 'esq') : (dy < 0 ? 'cima' : 'baixo')]);
       }
@@ -85,7 +85,7 @@ export function initInput(root) {
   document.addEventListener('fullscreenchange', clearInput); addEventListener('orientationchange', clearInput);
   addEventListener('contextmenu', e => e.preventDefault());
 
-  const map = { KeyJ: 'ataque', Space: 'asa', ShiftLeft: 'voo', KeyK: 'esquiva', KeyL: 'guarda', KeyI: 'flecha', KeyQ: 'alvo', KeyU: 'especial', KeyC: 'descer', KeyO: 'rajada' };
+  const map = { KeyJ: 'ataque', Space: 'asa', ShiftLeft: 'voo', KeyK: 'esquiva', KeyL: 'guarda', KeyI: 'flecha', KeyQ: 'alvo', KeyU: 'especial', KeyC: 'descer', KeyO: 'rajada', KeyR: 'arma', KeyE: 'acao' };
   const arrows = { ArrowLeft: 'esq', ArrowRight: 'dir', ArrowUp: 'cima', ArrowDown: 'baixo' };
   const axes = () => {
     const h = c => keys.has(c) ? 1 : 0, x = h('KeyD') - h('KeyA'), y = h('KeyW') - h('KeyS'), l = Math.hypot(x, y) || 1;
@@ -97,6 +97,7 @@ export function initInput(root) {
     keys.add(e.code);
     if (map[e.code]) press(map[e.code]);
     if (e.code === 'KeyV') G.trocaVisao?.();
+    if (e.code === 'KeyT') I.queue.push(['swipe', 'arma', 'dir']);
     if (e.code === 'KeyG') I.queue.push(['swipe', 'guarda', 'cima']);
     if (arrows[e.code]) I.queue.push(['swipe', 'esquiva', arrows[e.code]]);
     axes();
