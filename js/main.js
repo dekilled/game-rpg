@@ -98,7 +98,7 @@ function updateCamera(dt) {
     const yaw = P.act?.nome === 'reversao' && P.act.t > .45 ? P.yaw + Math.PI : P.yaw;
     cam.yaw = dampAng(cam.yaw, yaw, 3.2, dt); if (!man) cam.pitch = damp(cam.pitch, .13 - P.pitch * .62, 3, dt);
   } else if (P.flare) cam.pitch = damp(cam.pitch, .2, 3, dt);
-  else if (free && P.mode === 'ground' && I.sy > -.5) cam.yaw -= I.sx * .9 * dt;
+  else if (free && P.mode === 'ground' && !P.trilho && P.act?.nome !== 'rolamento' && I.sy > -.5) cam.yaw -= I.sx * .9 * dt;
   cam.dist = damp(cam.dist, (P.mode === 'ground' ? 5.4 : fly ? 5.6 + P.speed * .05 + (man ? 5 : 0) : 6) * (view.w < view.h ? 1.35 : 1) + (t ? 1 : 0), 4, dt);
   // Persegue de perto, com folga máxima para a elfa nunca sair do quadro.
   const goal = V(P.c.x, P.c.y + .65, P.c.z), gap = V().copy(cam.look).sub(goal).multiplyScalar(Math.exp(-(man ? 6 : 14) * dt));
@@ -190,7 +190,7 @@ const LESSONS = [
   ['anel', 'Passe por 3 anéis de vento', 'Decole e voe de novo. IMPULSO mirando para cima dá só altura, mirando para a frente dá só velocidade, que se perde aos poucos.', 3],
   ['olhos', 'Visão de pássaro', 'Toque no olho, ao lado da pausa, e passe por um anel vendo pelos olhos dela. Toque de novo para voltar.'],
   ['freada', 'Freada no ar', 'Voando com velocidade, toque em PAIRAR. Ela joga as pernas à frente e freia batendo as asas.'],
-  ['rolamento', 'Pouso com rolamento', 'Voe rápido e bem rente ao chão. Quando PAIRAR virar ROLAR, toque: ela põe os pés no chão, rola e sai correndo.'],
+  ['rolamento', 'Pouso com rolamento', 'Desça rápido apontando para o chão. Quando PAIRAR virar ROLAR, toque: ela põe os pés no chão, rola e sai correndo para a frente. Devagar, ela pousa sozinha.'],
   ['mergulha', 'Mergulho com impulso', 'Lá do alto, aponte para baixo e toque em IMPULSO. A queda passa do limite, mas a freada fica bruta: freie cedo ou ela se machuca no chão.'],
   ['tonneau_ok', 'Tonneau limpo', 'Voando, deslize ESQUIVA para um lado e segure o direcional para o mesmo lado até terminar.'],
   ['looping_ok', 'Looping limpo', 'Voando com velocidade, deslize ESQUIVA para cima e segure o direcional para cima até completar.'],
