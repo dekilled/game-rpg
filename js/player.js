@@ -45,7 +45,7 @@ export class Player {
   }
   reset() {
     this.p.set(0, floorAt(0, -8), -8); this.v.set(0, 0, 0);
-    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0, freia: null, rente: 0, bate: null, fase: 0, pede: false, sobe: 0, desce: 0, mola: 0, leanV: 0 });
+    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0, freia: null, rente: 0, bate: null, espera: 0, cansada: false, fase: 0, pede: false, sobe: 0, desce: 0, mola: 0, leanV: 0 });
     this.c.copy(this.p).y += 1;
   }
   get voo() { return G.mode === 'treino' ? 10 : G.voo; }
@@ -102,7 +102,7 @@ export class Player {
         this.asaT = 0; this.flare = false;
         if (this.mode === 'fall' && !busy) { this.setMode('hover'); this.v.y = Math.max(this.v.y, 6); this.beat(); }
         else if (this.mode === 'hover' && !busy) { this.freia = null; this.batida(); }
-        else if (this.mode === 'fly' && !busy && this.spend(Math.round(lerp(6, CUSTO, this.mira)))) { const alto = this.mira > .35; this.impulso(); emit('bate'); this.stall = this.queda = 0; if (alto) { this.bate = { t: 0 }; snd('asa'); } else this.beat(); burst(V().copy(this.c).addScaledVector(this.v, -.06), '#e9fff8', 9, 5, .09, .4, 0); }
+        else if (this.mode === 'fly' && !busy) this.impulsoAsa();
       } else if (b === 'voo' && !busy) {
         if (this.mode === 'fly') this.freada();
         else if (this.mode === 'ground') {
@@ -117,6 +117,21 @@ export class Player {
   // Mirando para cima a batida vira altura, mirando para a frente vira velocidade.
   get mira() { return clamp(Math.max(this.pitch, this.lock ? 0 : (G.opt.inverter ? -1 : 1) * I.sy * .7) / .6, 0, 1); }
   impulso() { const m = this.mira, f = this.ritmo; this.speed = Math.min(this.max, this.speed + lerp(7, 2, m) * f); this.lift = Math.min(12, this.lift + lerp(5.5, 9.5, m) * f); emit(m > .5 ? 'sobe' : 'acelera'); }
+  impulsoAsa() {
+    if (!this.spend(Math.round(lerp(6, CUSTO, this.mira)))) return;
+    const alto = this.mira > .35; this.impulso(); emit('bate'); this.stall = this.queda = 0;
+    if (alto) { this.bate = { t: 0 }; snd('asa'); } else this.beat();
+    burst(V().copy(this.c).addScaledVector(this.v, -.06), '#e9fff8', 9, 5, .09, .4, 0);
+  }
+  // Segurar o botão para subir emenda uma batida na outra, até cansar. Cansada, ela plana até recuperar um terço do fôlego.
+  segurando(dt) {
+    const sobe = this.mode === 'hover' ? this.v.y < 4 && !this.freia : this.mode === 'fly' && this.mira > .35 && this.queda <= 0;
+    if (this.bate || !sobe || this.p.y > this.teto - .5) return;
+    if ((this.espera -= dt) > 0) return;
+    if (this.fol < CUSTO && !this.cansada) { this.cansada = true; G.toast('Sem fôlego', 'ruim'); }
+    if (this.cansada && this.fol < this.folMax * .33) return;
+    this.cansada = false; if (this.mode === 'hover') this.batida(); else this.impulsoAsa();
+  }
   // Uma batida pairando ou planando. Tocar de novo no meio dela já deixa a próxima pedida.
   batida() {
     if (this.bate && this.bate.t < ARMAR + PUXAR * .7) { this.pede = true; return; }
@@ -277,7 +292,8 @@ export class Player {
     this.lockT -= dt; if (G.opt.trava && !G.opt.olhos && G.mode === 'combate' && !this.lock && !this.solta && !this.dead && this.lockT <= 0) { this.lock = this.pickLock(34, .35); this.lockAuto = true; this.lockT = .3; }
     if (this.buf > 0 && !this.dead) { this.attack(); this.buf -= dt; }
 
-    if (this.bate) { const b = this.bate, t0 = b.t; b.t += dt; if (t0 <= ARMAR && b.t > ARMAR && b.sobe) { snd('asa'); buzz(10); wave(V(this.c.x, this.c.y - .6, this.c.z), '#ffffff', 2, .3); } if (b.t > ARMAR + PUXAR) { this.bate = null; if (this.pede && this.mode === 'hover' && !this.act) this.batida(); this.pede = false; } }
+    if (this.bate) { const b = this.bate, t0 = b.t; b.t += dt; if (t0 <= ARMAR && b.t > ARMAR && b.sobe) { snd('asa'); buzz(10); wave(V(this.c.x, this.c.y - .6, this.c.z), '#ffffff', 2, .3); } if (b.t > ARMAR + PUXAR) { this.bate = null; this.espera = .17; if (this.pede && this.mode === 'hover' && !this.act) this.batida(); this.pede = false; } }
+    if (held && drag <= .4 && !I.held.descer && !this.act && !this.dead) this.segurando(dt); else if (!held) this.cansada = false;
     const a = this.act;
     if (a) {
       const pulo = this.mode === 'fall' && !['manobra', 'mergulho', 'vendaval'].includes(a.k), x = this.v.x, y = this.v.y, z = this.v.z;
@@ -558,8 +574,9 @@ export class Player {
         pose.legL[0] += clamp(go, 0, 9) * .06; pose.legR[0] += clamp(go, 0, 9) * .04; pose.head = [-.05 - lean * .55, 0, 0];
         if (this.sobe > .01) { // escalando o ar, corpo levemente para cima
           const c = this.sobe, g = degrau(this.fase), e = encolhe(this.fase); this.bob = lerp(this.bob, -g * .2, c);
-          wz = lerp(wz, .22 + g * 1.02 + e * .12, c); wy = lerp(wy, .1 - g * .3 + e * .45, c); wf = lerp(wf, .06 - e * 1.75, c); tip = lerp(tip, -degrau(this.fase - .08) * .3, c); lean = lerp(lean, clamp(go * .07, -.4, .5) - .16 - g * .06, c);
-          if (c > .5) { pose.chest = [-.2 - g * .1, 0, 0]; pose.head = [-.22, 0, 0]; pose.legL = [-.32 + g * .14, 0, .05]; pose.kneeL = [.62 - g * .2, 0, 0]; pose.legR = [.1 + g * .1, 0, -.05]; }
+          wz = lerp(wz, .22 + g * 1.02 + e * .12, c); wy = lerp(wy, .1 - g * .3 + e * .45, c); wf = lerp(wf, .06 - e * 1.75, c); tip = lerp(tip, -degrau(this.fase - .08) * .3, c); lean -= (.07 + g * .03) * c;
+          const deita = clamp(lean / 1.42, 0, 1) * c; wy = lerp(wy, .1 + g * 1.05, deita); wz = lerp(wz, .26 + g * .14, deita); // deitada, a asa puxa para baixo e não para trás
+          if (c > .5) { pose.chest = [-.09 - g * .05, 0, 0]; pose.head = [-.08 - lean * .5, 0, 0]; pose.legL = [-.32 + g * .14, 0, .05]; pose.kneeL = [.62 - g * .2, 0, 0]; pose.legR = [.1 + g * .1, 0, -.05]; }
         }
         if (this.flare || (I.held.descer && this.alt < 3.5)) { pose = POSES.pousa(); lean = -.38 + s * .06; wy = -.1 - s * .5; }
         if (this.freia) { // pernas lá na frente, tronco para trás e asas em concha empurrando o vento
@@ -576,7 +593,7 @@ export class Player {
         const d = this.desce * glide; wy += -dive * .18 * d + Math.sin(t * 1.7) * .03 * glide * (1 - d); wz -= d * (.34 + fast * .12); wf -= d * (.5 + fast * .2); lean += d * .15;
         if (this.sobe > .01) {
           const c = this.sobe, g = degrau(this.fase), e = encolhe(this.fase); this.bob = lerp(this.bob, -g * .2, c);
-          wy = lerp(wy, .1 + g * 1.12, c); wz = lerp(wz, .24 + g * .12 - e * .1, c); wf = lerp(wf, .05 - e * 1.6, c); tip = lerp(tip, degrau(this.fase - .08) * .4, c); lean = lerp(lean, 1.2 - g * .08, c);
+          wy = lerp(wy, .1 + g * 1.12, c); wz = lerp(wz, .24 + g * .12 - e * .1, c); wf = lerp(wf, .05 - e * 1.6, c); tip = lerp(tip, degrau(this.fase - .08) * .4, c); lean = lerp(lean, 1.42 + Math.max(0, this.pitch) * .22 - g * .04, c); // o corpo sobe menos inclinado do que o caminho
         }
         if (cai) asym = clamp(r, -1, 1) * glide;
         // O corpo entra na curva: tronco torce, cabeça procura o destino, pernas acompanham.
