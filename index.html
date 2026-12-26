@@ -17,6 +17,7 @@
   <div class="hud" id="estado">
     <div class="barra vida"><i id="hp"></i><span>Vida</span></div>
     <div class="barra fol"><i id="fol"></i><span>Fôlego</span></div>
+    <div class="barra mana"><i id="mana"></i><span>Mana</span></div>
     <div class="barra foco"><i id="foco"></i><span>Foco</span></div>
     <div id="nivel"><span id="nvT"></span><div class="barra"><i id="xp"></i></div><span id="vooT">Voo 1</span><div class="barra"><i id="vxp"></i></div></div>
     <div id="voo"><b id="vel">0</b> km/h <b id="alt">0</b> m</div>
@@ -40,7 +41,7 @@
     <div class="b" id="bEsquiva" data-b="esquiva"><svg viewBox="0 0 24 24"><path d="M12 2l3 3H9zM12 22l3-3H9zM2 12l3-3v6zM22 12l-3-3v6z"/><circle cx="12" cy="12" r="2"/></svg><span>Esquiva</span></div>
     <div class="b" id="bVoo" data-b="voo"><svg viewBox="0 0 24 24"><path d="M2 13l8-2 2-7 2 7 8 2-8 2-2 4-2-4z"/></svg><span id="lVoo">Voo</span></div>
     <div class="b" id="bGuarda" data-b="guarda"><svg viewBox="0 0 24 24"><path d="M12 3l8 3c0 7-3 12-8 15-5-3-8-8-8-15z"/></svg><span>Guarda</span></div>
-    <div class="b" id="bFlecha" data-b="flecha"><svg viewBox="0 0 24 24"><path d="M4 20L20 4M13 4h7v7M4 15v5h5"/></svg><span>Flecha</span></div>
+    <div class="b" id="bFlecha" data-b="flecha"><svg viewBox="0 0 24 24"><path id="icMagia" d=""/></svg><span id="lMagia">Flecha</span></div>
     <div class="b some" id="bDescer" data-b="descer"><svg viewBox="0 0 24 24"><path d="M12 3v11M7 10l5 5 5-5M4 20h16"/></svg><span>Descer</span></div>
     <div class="b" id="bRajada" data-b="rajada"><svg viewBox="0 0 24 24"><path d="M3 8c5-4 7 3 12 0 2-1 4-1 6 0M3 13c5-4 7 3 12 0 2-1 4-1 6 0M3 18c5-4 7 3 12 0 2-1 4-1 6 0"/></svg><span>Rajada</span></div>
     <div class="b" id="bAlvo" data-b="alvo"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg><span>Alvo</span></div>
@@ -52,7 +53,7 @@
   <section class="panel" id="inicio">
     <h1>Elfa dos Ventos</h1>
     <p>Voe, faça acrobacias e lute no chão e no céu.</p>
-    <div class="acoes"><button id="treinar" class="forte">Treinar manobras</button><button id="armas">Armas e objetos</button><button id="lutar">Combate</button></div>
+    <div class="acoes"><button id="treinar" class="forte">Treinar manobras</button><button id="armas">Armas e objetos</button><button id="magias">Magias</button><button id="lutar">Combate</button></div>
     <button class="grafico" data-pre="Gráficos: ">Gráficos</button>
     <small id="rec"></small>
   </section>
@@ -70,14 +71,16 @@
         <li><b>Voando:</b> atacar faz o rasante. Esquiva para os lados é tonneau, para cima looping, para baixo reversão. Segure o direcional para o mesmo lado para sair limpo. Impulso para cima dá só altura, para a frente só velocidade, que se perde aos poucos. Mergulhando, ele acelera a queda e a freada fica mais dura. Guarda freia e fecha a curva. Descer plana até pousar.</li>
         <li><b>Tempo de voo:</b> o anel em volta do botão Voar mostra quanto resta. Acabou, ela plana. Recarrega planando e mais rápido no chão. Cresce com o nível.</li>
         <li><b>Rolamento:</b> rápido e rente ao chão, Pairar vira Rolar. Ela põe os pés no chão, rola e sai correndo. Quem bate no chão rápido demais sem rolar perde um pouco de vida.</li>
-        <li><b>Técnicas:</b> atacar correndo é estocada. Rajada empurra e devolve tiros. Segurar Flecha carrega. Deslizar Guarda para cima agarra, Atacar arremessa.</li>
+        <li><b>Técnicas:</b> atacar correndo é estocada. Rajada empurra e devolve tiros. Deslizar Guarda para cima agarra, Atacar arremessa.</li>
         <li><b>Armas:</b> tocar no botão da arma guarda ou saca. Deslizar troca entre espada, espada e escudo, machado de duas mãos e arco. Com o arco, segurar Puxar estica a corda e soltar atira. O escudo bloqueia sem deixar passar dano.</li>
+        <li><b>Fôlego:</b> é o vigor do corpo. Voo, esquiva, guarda e golpes gastam. Sem fôlego o golpe sai fraco.</li>
+        <li><b>Magias:</b> no botão de magia, tocar lança, segurar carrega e deslizar troca. Flecha de luz, bola de fogo que explode e queima, gelo que deixa lento ou congela, raio que salta entre inimigos, telecinese que ergue e lança, e controle da mente. Todas gastam mana, que volta sozinha e com cristais.</li>
         <li><b>Objetos:</b> perto de baú, item ou porta aparece o botão com a mão. O item fica na mão: Colocar deixa na mesa, na pedra ou no chão, e Usar consome. A porta também fecha.</li>
         <li><b>Na hora certa:</b> guarda apara e devolve tiros, esquiva desacelera o tempo. Logo depois, Atacar vira contragolpe.</li>
         <li><b>Câmera:</b> tocar em Alvo prende ou solta. Deslizar Alvo para os lados troca de inimigo. O olho, ao lado da pausa, liga a primeira pessoa.</li>
-        <li><b>Teclado:</b> WASD, Espaço asa, C desce, Shift voo, J ataque, K e setas esquiva, L guarda, G agarra, O rajada, I flecha, Q alvo, U vendaval, V visão, R guarda ou saca, T troca de arma, E usa.</li>
+        <li><b>Teclado:</b> WASD, Espaço asa, C desce, Shift voo, J ataque, K e setas esquiva, L guarda, G agarra, O rajada, I magia, Y troca de magia, Q alvo, U vendaval, V visão, R guarda ou saca, T troca de arma, E usa.</li>
       </ul></details>
-    <div class="acoes"><button id="voltar" class="forte">Continuar</button><button id="irTreino">Treino</button><button id="irArmas">Armas e objetos</button><button id="irCombate">Combate</button><button id="sair">Sair</button></div>
+    <div class="acoes"><button id="voltar" class="forte">Continuar</button><button id="irTreino">Treino</button><button id="irArmas">Armas e objetos</button><button id="irMagias">Magias</button><button id="irCombate">Combate</button><button id="sair">Sair</button></div>
   </section>
   <section class="panel folha" id="fim" hidden>
     <h2>A elfa caiu</h2><p id="fimTxt"></p>

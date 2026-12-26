@@ -50,10 +50,11 @@ function model(type) {
   return P;
 }
 
+const gelo = ico(1);
 const MAXATK = 2; // quantos inimigos podem atacar ao mesmo tempo
 export class Enemy {
   constructor(type, x, y, z, o = {}) {
-    Object.assign(this, { type, d: TYPES[type], alive: true, yaw: 0, st: 'livre', t: rnd(1, 2.4), flash: 0, ph: rnd(9), side: Math.random() < .5 ? 1 : -1, boss: !!o.boss, home: V(x, y, z), tilt: 0 });
+    Object.assign(this, { type, d: TYPES[type], alive: true, fogo: 0, brasa: 0, frio: 0, gelo: 0, aliado: 0, dono: null, yaw: 0, st: 'livre', t: rnd(1, 2.4), flash: 0, ph: rnd(9), side: Math.random() < .5 ? 1 : -1, boss: !!o.boss, home: V(x, y, z), tilt: 0 });
     const k = this.k = o.boss ? 1.9 : 1;
     this.name = o.boss ? (type === 'corvo' ? 'Rei dos corvos' : 'Golem ancião') : this.d.nome;
     this.max = this.hp = Math.round(this.d.hp * (o.boss ? 5 : 1) * (o.hp || 1)); this.r = this.d.r * k; this.pow = (o.pow || 1) * (o.boss ? 1.4 : 1);
@@ -70,10 +71,35 @@ export class Enemy {
     this.v.copy(d).multiplyScalar(f).y += 5; this.st = 'solto'; this.t = 1.1;
   }
   stun(t) { if (!this.alive || this.d.treino) return; this.st = 'tonto'; this.t = this.boss ? t * .6 : t; this.v.multiplyScalar(-.3); }
+  // ---------- estados das magias ----------
+  congela(t) {
+    if (!this.alive) return false; this.fogo = 0; if (this.boss) { this.frio = t * 1.5; return false; } this.gelo = t; this.v.set(0, 0, 0); this.jogado = false; if (this.st !== 'preso') this.st = 'gelado';
+    this.bloco ??= new T.Mesh(gelo, new T.MeshBasicMaterial({ color: '#a9e2ff', transparent: true, opacity: .5, depthWrite: false })); this.bloco.scale.setScalar(this.r * 1.35 / this.k); this.bloco.position.y = this.d.cy; this.bloco.rotation.y = rnd(3); this.m.g.add(this.bloco); return true;
+  }
+  descongela() { if (!this.gelo) return; this.gelo = 0; if (this.st === 'gelado') { this.st = 'tonto'; this.t = .4; } if (this.bloco) { this.m.g.remove(this.bloco); this.bloco.material.dispose(); this.bloco = null; } if (this.alive) { burst(this.c, '#dff4ff', 18, 7, .15, .6, 10); snd('gelo'); } }
+  // Dominada, a criatura mira nas outras. O alvo se passa pelo jogador para a mesma IA servir.
+  rival() {
+    let e = null, s = 70; for (const o of G.enemies) if (o !== this && o.alive && !(o.aliado > 0)) { const l = o.c.distanceTo(this.c) * (o.d.treino ? 1.5 : 1); if (l < s) { s = l; e = o; } }
+    return e && { alvo: e, c: e.c, p: e.p, v: e.v, mode: 'hover', speed: 0, yaw: e.yaw, pitch: 0, act: null, hurt: dmg => { e.hit(dmg * 1.8, V().copy(e.c).sub(this.c).normalize(), { kb: 5 }); return 'acertou'; } };
+  }
+  atira(P, o) { if (P.alvo) { o.friendly = true; o.home = P.alvo; o.turn = 3; o.dmg *= 1.8; o.color = '#ff7ad9'; } shoot(o); }
+  estados(dt) { // devolve true se o estado manda no corpo neste quadro
+    if (this.fogo > 0) { this.fogo -= dt; if (Math.random() < .5) burst(V(rnd(-1, 1), rnd(-.6, 1), rnd(-1, 1)).multiplyScalar(this.r * .7).add(this.c), Math.random() < .5 ? '#ff7a2e' : '#ffc94a', 1, 1, .2, .45, -6); if ((this.brasa -= dt) <= 0) { this.brasa = .5; this.hit(3, V(), { leve: true }); if (!this.alive) return true; } }
+    if (this.aliado > 0) { this.aliado -= dt; if (Math.random() < .25) burst(V(0, this.r + .4, 0).add(this.c), '#ff7ad9', 1, 1.5, .1, .5, -1); if (this.aliado <= 0) { this.st = 'livre'; this.t = 1; burst(this.c, '#ff7ad9', 10, 4, .1, .5); } }
+    if (this.frio > 0) { this.frio -= dt; if (Math.random() < .12) burst(this.c, '#dff4ff', 1, 2, .08, .5, 5); }
+    if (this.st === 'erguido') { if (this.dono?.tk?.o !== this) { this.st = 'solto'; this.t = 1; return false; } this.v.set(0, 0, 0); this.tilt = Math.sin(G.time * 3) * .2; this.yaw += dt * 1.2; this.place(); this.draw(dt); return true; }
+    if (this.gelo > 0 && this.st === 'gelado') {
+      this.gelo = Math.max(1e-6, this.gelo - dt); const f = floorAt(this.p.x, this.p.z, this.p.y + 1) + (this.d.voa ? this.r * .7 : 0);
+      if (!this.d.treino && this.p.y > f) { this.v.y -= 22 * dt; this.p.y += this.v.y * dt; if (this.p.y <= f) { this.p.y = f; const v = -this.v.y; this.v.set(0, 0, 0); if (v > 9) { this.hit(Math.min(30, v), V()); return true; } } }
+      if (this.gelo <= 1e-6) this.descongela(); this.place(); this.draw(dt); return true;
+    }
+    return false;
+  }
   hit(dmg, dir, o = {}) {
     if (!this.alive) return;
+    if (this.gelo && !o.leve) { dmg *= 1.6; this.descongela(); emit('quebra'); } // o golpe quebra o gelo e dói mais
     if (this.st === 'tonto') dmg *= 1.5;
-    dmg = Math.round(dmg * (1 + Math.min(.5, G.combo * .015))); this.hp -= dmg; this.flash = 1; G.combo++; G.comboT = 3;
+    dmg = Math.round(dmg * (1 + Math.min(.5, G.combo * .015))); this.hp -= dmg; this.flash = o.leve ? .5 : 1; if (o.leve) { G.number(this.c, dmg); if (this.hp <= 0) this.die(); return; } G.combo++; G.comboT = 3;
     G.number(this.c, dmg, dmg > 28); snd('bate'); burst(this.c, '#fff3c9', 7, 8, .11, .35); burst(this.c, '#7ff0d4', 5, 6, .09, .4);
     if (this.hp <= 0) return this.die();
     const heavy = this.boss ? .15 : this.d.treino ? .4 : 1;
@@ -90,11 +116,12 @@ export class Enemy {
     if (!this.d.treino) G.ganhaXp?.(this.boss ? 150 : this.d.xp);
     G.player.hp = Math.min(100, G.player.hp + 6); G.player.gain(8);
   }
-  remove() { this.alive = false; G.scene.remove(this.m.g); this.m.mat.dispose(); this.m.glow?.dispose(); }
+  remove() { this.alive = false; this.descongela(); G.scene.remove(this.m.g); this.m.mat.dispose(); this.m.glow?.dispose(); }
 
   warn(t) { this.st = 'prepara'; this.t = t; snd('alerta'); }
   update(dt) {
-    const P = G.player, to = V().copy(P.c).sub(this.c), dist = to.length(), flat = Math.hypot(to.x, to.z), y = yawOf(to);
+    if (this.estados(dt)) { this.flash = Math.max(0, this.flash - dt * 7); return; } if (this.frio > 0 && this.st !== 'solto') dt *= .42;
+    const P = G.player, A = this.aliado > 0 ? this.rival() : P, to = V().copy((A || P).c).sub(this.c), dist = to.length(), flat = Math.hypot(to.x, to.z), y = yawOf(to);
     this.t -= dt; this.flash = Math.max(0, this.flash - dt * 7); this.ph += dt;
     if (this.st === 'preso') {
       if (P.preso !== this || this.t <= 0) { this.st = 'tonto'; this.t = .3; this.v.set(0, 0, 0); }
@@ -116,7 +143,7 @@ export class Enemy {
       if (this.t < -.3) { this.p.lerp(this.home, 1 - Math.exp(-2 * dt)); this.st = 'livre'; }
     } else if (P.dead) { this.v.multiplyScalar(Math.exp(-3 * dt)); this.p.addScaledVector(this.v, dt); }
     else if (this.st === 'tonto' || this.st === 'abalado') this.rest(dt);
-    else this[this.type](dt, P, to, dist, flat, y);
+    else if (A) this[this.type](dt, A, to, dist, flat, y); else { this.st = 'livre'; this.rest(dt); this.t = .5; }
     if (this.st !== 'solto') this.tilt = damp(this.tilt % 6.283, 0, 8, dt);
     const far = Math.hypot(this.p.x, this.p.z); if (far > 115 && !this.d.treino) { const k = 1 - 9 * dt / far; this.p.x *= k; this.p.z *= k; } // puxa a luta de volta ao vale
     if (collide(this.p, this.r * .8) && this.st === 'solto' && Math.hypot(this.v.x, this.v.z) > 9) {
@@ -148,7 +175,7 @@ export class Enemy {
           if (Math.hypot(P.p.x - p.x, P.p.z - p.z) < reach && P.p.y - this.p.y < 3 * this.k) P.hurt(18 * this.pow, this.c, this);
         } else {
           const from = V().copy(this.c); from.y += 1.6 * this.k; const s = 32, lead = V().copy(P.c).addScaledVector(P.v, from.distanceTo(P.c) / s * .75);
-          shoot({ v: lead.sub(from).normalize().multiplyScalar(s), p: from, dmg: 14 * this.pow, src: this, color: '#8d8296', size: .55 * this.k, home: P, turn: .5, rock: true });
+          this.atira(P, { v: lead.sub(from).normalize().multiplyScalar(s), p: from, dmg: 14 * this.pow, src: this, color: '#8d8296', size: .55 * this.k, home: P, turn: .5, rock: true });
         }
       }
     } else if (this.t <= 0) { this.st = 'livre'; this.t = rnd(1.4, 2.6) / (this.boss ? 1.5 : 1); }
@@ -186,14 +213,15 @@ export class Enemy {
     else if (this.t <= 0) {
       if (this.n-- > 0) {
         this.st = 'ataca'; this.t = .24; const s = 23, d = V().copy(P.c).addScaledVector(P.v, dist / s * .55).sub(this.c).normalize();
-        shoot({ p: V().copy(this.c).addScaledVector(d, 1), v: d.multiplyScalar(s + P.v.length() * .4), dmg: 8 * this.pow, src: this, color: '#ff6b45', size: .32, home: P, turn: 1 });
+        this.atira(P, { p: V().copy(this.c).addScaledVector(d, 1), v: d.multiplyScalar(s + P.v.length() * .4), dmg: 8 * this.pow, src: this, color: '#ff6b45', size: .32, home: P, turn: 1 });
       } else { this.st = 'livre'; this.t = rnd(2, 3.4); if (Math.random() < .5) this.side *= -1; }
     }
   }
 
   draw(dt) {
     const m = this.m, prep = this.st === 'prepara', w = prep ? .35 + Math.sin(G.time * 30) * .3 : 0, k = 1 - Math.exp(-10 * dt);
-    m.mat.emissive.setRGB(this.flash * .9 + w, this.flash * .9 + w * .12, this.flash * .8); this.danger = prep || this.st === 'ataca';
+    m.mat.emissive.setRGB(this.flash * .9 + w, this.flash * .9 + w * .12, this.flash * .8); this.danger = (prep || this.st === 'ataca') && !(this.aliado > 0);
+    if (this.aliado > 0) { m.mat.emissive.r += .28; m.mat.emissive.b += .22; } if (this.gelo || this.frio > 0) { m.mat.emissive.g += .12; m.mat.emissive.b += .32; } if (this.fogo > 0) { m.mat.emissive.r += .3 + Math.sin(G.time * 20) * .1; m.mat.emissive.g += .08; }
     m.g.rotation.set(this.tilt, this.type === 'balao' ? this.ph : this.yaw, this.st === 'tonto' ? Math.sin(G.time * 10) * .15 : 0);
     if (this.type === 'golem') {
       const s = Math.sin(this.ph * 5) * clamp(Math.hypot(this.v.x, this.v.z) / 3, 0, 1); m.lL.rotation.x = s * .6; m.lR.rotation.x = -s * .6;
@@ -209,10 +237,10 @@ export class Enemy {
   }
 }
 
-const shots = [], shotGeo = oct(1), rockShot = ico(1);
+const shots = [], shotGeo = oct(1), rockShot = ico(1), bolaShot = ico(1, 1);
 export function shoot(o) {
-  o.m = new T.Mesh(o.rock ? rockShot : shotGeo, o.rock ? new T.MeshLambertMaterial({ color: o.color, flatShading: true }) : new T.MeshBasicMaterial({ color: o.color }));
-  o.m.scale.set(o.size, o.size, o.size * (o.rock ? 1 : 2.4)); o.m.position.copy(o.p); G.scene.add(o.m); o.life = 3.2; shots.push(o);
+  o.m = new T.Mesh(o.rock ? rockShot : o.bola ? bolaShot : shotGeo, o.rock ? new T.MeshLambertMaterial({ color: o.color, flatShading: true }) : new T.MeshBasicMaterial({ color: o.color }));
+  o.m.scale.set(o.size, o.size, o.size * (o.rock || o.bola ? 1 : 2.4)); o.m.position.copy(o.p); G.scene.add(o.m); o.life = 3.2; shots.push(o);
 }
 // Vento devolve os tiros que estão no cone à frente.
 export function blowShots(c, d) {
@@ -226,15 +254,15 @@ export function updateShots(dt) {
     const o = shots[i], P = G.player, s = o.v.length(); o.life -= dt;
     if (o.home && (o.home === P ? P.act?.k !== 'manobra' : o.home.alive)) { D.copy(o.home.c).sub(o.p).normalize(); if (o.friendly || D.dot(o.v) > 0) o.v.addScaledVector(D, s * o.turn * dt).setLength(s); }
     o.p.addScaledVector(o.v, dt); o.m.position.copy(o.p); o.m.lookAt(D.copy(o.p).add(o.v)); if (o.rock) o.m.rotateZ(G.time * 6);
-    if (Math.random() < .5) burst(o.p, o.color, 1, 1, o.size * .55, .3, 0);
+    if (o.bola || Math.random() < .5) burst(o.p, o.color, 1, 1, o.size * .55, .3, o.bola ? -4 : 0);
     let end = o.life <= 0 || o.p.y < floorAt(o.p.x, o.p.z, o.p.y) || Math.hypot(o.p.x, o.p.z) > LIMIT + 30;
-    if (o.friendly) { for (const e of G.enemies) if (e.alive && e !== P.preso && !o.seen?.has(e) && e.c.distanceTo(o.p) < e.r + .7 + o.size) { o.seen?.add(e); if (o.seen) { G.stop = .06; o.home = null; } e.hit(o.dmg, o.v.clone().normalize(), { kb: o.seen ? 10 : 0 }); P.gain(3); if (!o.seen) { end = true; break; } } }
+    if (o.friendly) { for (const e of G.enemies) if (e.alive && e !== P.preso && e !== o.src && !(e.aliado > 0) && !o.seen?.has(e) && e.c.distanceTo(o.p) < e.r + .7 + o.size) { o.seen?.add(e); if (o.seen) { G.stop = .06; o.home = null; } if (o.toca) o.toca(e, o); else e.hit(o.dmg, o.v.clone().normalize(), { kb: o.seen ? 10 : 0 }); P.gain(3); if (!o.seen) { end = true; break; } } }
     else if (o.p.distanceTo(P.c) < o.size + .85) {
       const r = P.hurt(o.dmg, o.p, null);
       if (r === 'aparou') { o.friendly = true; o.home = o.src; o.turn = 9; o.v.multiplyScalar(-1.9); o.dmg = 28; o.life = 3; o.color = '#ffe08a'; o.m.material.color.set(o.color); }
       else if (r !== 'esquivou') end = true;
     }
-    if (end) { burst(o.p, o.color, 6, 5, .1, .3); G.scene.remove(o.m); o.m.material.dispose(); shots.splice(i, 1); }
+    if (end) { o.fim?.(o); burst(o.p, o.color, 6, 5, .1, .3); G.scene.remove(o.m); o.m.material.dispose(); shots.splice(i, 1); }
   }
 }
 export function clearAll() { for (const e of G.enemies) if (e.alive) e.remove(); G.enemies = []; for (const o of shots) G.scene.remove(o.m); shots.length = 0; }

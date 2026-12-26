@@ -9,7 +9,7 @@ const box = (x, y, z) => new T.BoxGeometry(x, y, z), cyl = (a, b, h, n = 9) => n
 export const ITENS = {
   pocao: { nome: 'Poção', ganho: 'vida', partes: [{ g: sph(.085), c: '#d23c4a', c2: '#ff8f86', p: [0, .08, 0] }, { g: cyl(.03, .035, .08), c: '#e9f6f2', p: [0, .18, 0] }, { g: cyl(.036, .03, .04), c: WOOD2, p: [0, .235, 0] }] },
   fruta: { nome: 'Fruta do vento', ganho: 'fôlego', partes: [{ g: sph(.08), c: '#e8862e', c2: '#ffd36a', p: [0, .075, 0] }, { g: oct(.05), c: '#3f8f57', p: [.03, .165, 0], r: [0, 0, -.7], s: [.4, 1.2, .8] }] },
-  cristal: { nome: 'Cristal', ganho: 'foco', partes: [{ g: oct(.1), c: '#2ba38e', c2: '#aefff0', p: [0, .11, 0], s: [.7, 1.3, .7] }, { g: oct(.06), c: '#2ba38e', c2: '#aefff0', p: [.06, .05, .02], r: [0, 0, -.5] }] },
+  cristal: { nome: 'Cristal', ganho: 'mana', partes: [{ g: oct(.1), c: '#2ba38e', c2: '#aefff0', p: [0, .11, 0], s: [.7, 1.3, .7] }, { g: oct(.06), c: '#2ba38e', c2: '#aefff0', p: [.06, .05, .02], r: [0, 0, -.5] }] },
 };
 const lista = [], moveis = []; let marca, mat; // moveis: onde dá para colocar coisas { x, z, hx, y, borda }
 // frente: lado de onde se usa (ângulo para onde o ator olha). Sem frente, vale de qualquer lado.
