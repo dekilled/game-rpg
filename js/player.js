@@ -30,6 +30,8 @@ const PLANEIO = -.065, SOLTA = 1;
 export const ABRE = { mortal: 2, looping: 3, reversao: 4 };
 // n: média entre o nível de combate e o nível de voo
 export const folAt = n => Math.round(50 + 10 * (n - 1)), tetoAt = n => n >= 10 ? 125 : Math.round(22 + 11 * (n - 1)), maxAt = n => 23 + 13 * (n - 1) / 9;
+// Tempo de voo em segundos: gasta voando, recarrega planando (devagar) e no chão (rápido).
+export const tempoAt = n => Math.round(14 + 4 * (n - 1));
 const NOME = { tonneau: 'Tonneau', looping: 'Looping', reversao: 'Reversão' }, VMIN = { looping: 11, reversao: 9 };
 const soTronco = p => Object.fromEntries(Object.entries(p).filter(([n]) => !/leg|knee|foot|pelvis/.test(n)));
 const armOnly = ({ chest, armR, elbowR, handR }) => ({ chest, armR, elbowR, handR });
@@ -45,13 +47,15 @@ export class Player {
   }
   reset() {
     this.p.set(0, floorAt(0, -8), -8); this.v.set(0, 0, 0);
-    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0, freia: null, rente: 0, bate: null, espera: 0, cansada: false, fase: 0, pede: false, sobe: 0, desce: 0, mola: 0, leanV: 0 });
+    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0, freia: null, rente: 0, bate: null, espera: 0, cansada: false, fase: 0, pede: false, sobe: 0, desce: 0, mola: 0, leanV: 0, tv: 1, semVoo: false, embala: 0, embalo: 0, tropeco: 0, flareV: 0, flareT: 0 });
     this.c.copy(this.p).y += 1;
   }
   get voo() { return G.mode === 'treino' ? 10 : G.voo; }
   get nivel() { return G.mode === 'treino' ? 10 : (G.nivel + G.voo) / 2; }
   get ritmo() { return (VEL[G.opt.vel] || 1) * lerp(.84, 1.05, (this.nivel - 1) / 9); }
   get max() { return maxAt(this.nivel) * (VEL[G.opt.vel] || 1); }
+  // Mergulhar com impulso passa do limite normal por um tempo.
+  get limite() { return this.max * (1 + .3 * this.embalo); }
   get folMax() { return folAt(this.nivel); }
   // Altura máxima, com folga para quem está em cima de uma montanha.
   get teto() { return Math.max(tetoAt(this.nivel), this.p.y - this.alt + 8); }
@@ -72,7 +76,7 @@ export class Player {
   }
   setMode(m) {
     this.flare = false; this.freia = null; if (m === this.mode) return; this.bate = null; this.pede = false;
-    this.stall = this.queda = this.turn = this.aviso = this.lift = this.treme = 0;
+    this.stall = this.queda = this.turn = this.aviso = this.lift = this.treme = this.embalo = this.embala = 0; if (m !== 'ground') this.tropeco = this.spinZ = 0;
     if (m === 'fly') {
       const l = this.v.length(); this.speed = clamp(l, 11, 22);
       if (Math.hypot(this.v.x, this.v.z) > 4) this.yaw = yawOf(this.v);
@@ -104,7 +108,9 @@ export class Player {
         else if (this.mode === 'hover' && !busy) { this.freia = null; this.batida(); }
         else if (this.mode === 'fly' && !busy) this.impulsoAsa();
       } else if (b === 'voo' && !busy) {
-        if (this.mode === 'fly') this.freada();
+        if (this.podeRolar) this.rolamento();
+        else if (this.mode === 'fly') this.freada();
+        else if (this.semVoo || this.tv < .1) G.toast('Asas cansadas, planando o voo recarrega', 'ruim');
         else if (this.mode === 'ground') {
           if (this.spend(10)) { this.v.copy(fwd(this.yaw)).multiplyScalar(12).y = 9; this.p.y += .6; this.setMode('fly'); emit('decola'); this.beat(true); }
         } else {
@@ -114,9 +120,15 @@ export class Player {
       }
     }
   }
-  // Mirando para cima a batida vira altura, mirando para a frente vira velocidade.
+  // Mirando para cima o impulso dá só altura. Para a frente, só velocidade. Mergulhando, a queda passa do limite normal.
   get mira() { return clamp(Math.max(this.pitch, this.lock ? 0 : (G.opt.inverter ? -1 : 1) * I.sy * .7) / .6, 0, 1); }
-  impulso() { const m = this.mira, f = this.ritmo; this.speed = Math.min(this.max, this.speed + lerp(7, 2, m) * f); this.lift = Math.min(12, this.lift + lerp(5.5, 9.5, m) * f); emit(m > .5 ? 'sobe' : 'acelera'); }
+  impulso() {
+    const f = this.ritmo;
+    if (this.mira > .35) { this.lift = Math.min(12, this.lift + lerp(7, 9.5, this.mira) * f); emit('sobe'); return; }
+    if (this.pitch < -.22) { this.embalo = Math.min(1, this.embalo + .55); this.speed = Math.min(this.limite, this.speed + 9 * f); emit('mergulha'); G.shake = Math.max(G.shake, .15); }
+    else this.speed = Math.max(this.speed, Math.min(this.limite, this.speed + 7 * f));
+    emit('acelera');
+  }
   // Anel e vibração são só do impulso, e só na primeira batida quando ele vem emendado.
   impulsoAsa(emenda) {
     if (!this.spend(Math.round(lerp(6, CUSTO, this.mira)))) return;
@@ -287,6 +299,7 @@ export class Player {
     if (this.guard > 0) this.guard += dt;
     if (held) this.asaT += dt;
     this.folWait -= dt; if (this.folWait <= 0) this.fol = Math.min(this.folMax, this.fol + dt * (this.mode === 'ground' ? 30 : this.guard ? 5 : lerp(5.5, 12, (this.nivel - 1) / 9))); // planar descansa, e descansa mais rápido com a experiência
+    this.tempoDeVoo(dt);
     this.contra = Math.max(0, this.contra - dt); if (this.carga) { this.carga += dt; if (this.carga > .55 && this.carga - dt <= .55) { snd('alerta'); buzz(15); } }
     if (this.preso && this.preso.st !== 'preso') this.preso = null;
     // Trava automática: espera um pouco depois de cada inimigo caído, para a câmera não saltar.
@@ -317,12 +330,13 @@ export class Player {
       this.v.y = 0;
     } else if (this.mode === 'fly') {
       // Voo rasante: roça o chão sem cair.
-      if (this.p.y < fl + .5) {
+      if (this.p.y < fl + .5 && this.v.y < -13 && !this.act) { this.p.y = fl; this.tombo(-this.v.y); }
+      else if (this.p.y < fl + .5) {
         this.p.y = fl + .5; if (this.act?.k !== 'manobra') this.pitch = Math.max(this.pitch, 0); if (Math.random() < .5) burst(this.p, fl <= WATER ? '#d5fbff' : '#d8cf9a', 1, 3, .1, .4, 4);
       }
     } else if (this.p.y <= fl) {
       const vy = this.v.y, desce = I.held.descer || (I.held.asa && (I.drag.asa || 0) > .4); this.p.y = fl; this.rente = vy <= 0 && !(I.held.asa && !desce) ? this.rente + dt : 0;
-      if (this.act?.k === 'mergulho') this.impact(this.act); else if (vy < -1 || this.mode === 'fall' || (vy <= 0 && desce) || this.rente > .25) this.land(vy < -18);
+      if (this.act?.k === 'mergulho') this.impact(this.act); else if (this.freia && !this.act && vy < -1 && Math.hypot(this.v.x, this.v.z) > 7) { this.tombo(-vy); } else if (vy < -1 || this.mode === 'fall' || (vy <= 0 && desce) || this.rente > .25) this.land(vy < -18);
       this.v.y = Math.max(0, this.v.y);
     } else this.rente = 0;
     this.c.copy(this.p).y += 1;
@@ -335,7 +349,9 @@ export class Player {
     const g = this.guard > 0;
     if (this.mode === 'ground') {
       const w = this.stickDir().normalize().multiplyScalar(this.dead || st < .08 ? 0 : (st < .6 ? lerp(.8, 1.8, st / .6) : lerp(1.8, 7.8, clamp((st - .6) / .32, 0, 1))) * (g || this.act ? .4 : 1)); // meio curso do direcional = andar
-      this.v.x = damp(this.v.x, w.x, 9, dt); this.v.z = damp(this.v.z, w.z, 9, dt);
+      const tr = this.tropeco; // saindo do rolamento ela não para na hora: corre cambaleando até firmar
+      if (tr > 0) { this.tropeco = Math.max(0, tr - dt / 1.6); if (st < .08 && !this.dead) w.copy(fwd(this.yaw)).multiplyScalar(7 * Math.min(1, tr * 1.3)); w.addScaledVector(right(this.yaw), Math.sin(this.ph * PI2) * 1.6 * tr); }
+      const pega = lerp(9, 3.5, tr); this.v.x = damp(this.v.x, w.x, pega, dt); this.v.z = damp(this.v.z, w.z, pega, dt);
       if (this.dead) return;
       if (G.fp) this.yaw = dampAng(this.yaw, G.cam.yaw, 16, dt); else if (g && this.lock) this.yaw = dampAng(this.yaw, this.faceTo(this.lock), 12, dt); else if (st > .1) this.yaw = dampAng(this.yaw, yawOf(w), 12, dt);
       if (held && this.asaT > .42) {
@@ -351,36 +367,79 @@ export class Player {
       // Parada, ela se segura no lugar. Indo para qualquer lado, plana e perde altura: quem recupera é a batida.
       const up = down || this.flare ? (this.alt < 3.5 || this.flare ? -4.5 : -10) : -SOLTA * clamp(Math.hypot(this.v.x, this.v.z) / 5, 0, 1), b = this.bate;
       if (b?.sobe && !down && b.t > ARMAR) this.v.y = Math.min(8.5, this.v.y + 7.6 / PUXAR * dt * clamp((this.teto - this.p.y) / 3, 0, 1));
-      this.v.x = damp(this.v.x, w.x, this.flare ? 2.4 : 4, dt); this.v.z = damp(this.v.z, w.z, this.flare ? 2.4 : 4, dt); this.v.y = damp(this.v.y, up, !down && this.v.y > up ? 2.6 : 4, dt);
+      const solta = this.flare ? 2.4 : lerp(4, .7, this.embala); this.v.x = damp(this.v.x, w.x, solta, dt); this.v.z = damp(this.v.z, w.z, solta, dt); this.v.y = damp(this.v.y, up, !down && this.v.y > up ? 2.6 : 4, dt);
       if (G.fp) this.yaw = dampAng(this.yaw, G.cam.yaw, 12, dt); else if (this.lock) this.yaw = dampAng(this.yaw, this.faceTo(this.lock), 9, dt); else if (st > .1) this.yaw = dampAng(this.yaw, yawOf(w), 7, dt);
       this.speed = this.v.length();
     } else this.fly(dt, st, held, g);
   }
 
+  // Voar rápido cansa: quando o tempo acaba ela passa a planar com o embalo que tinha, sem cair.
+  tempoDeVoo(dt) {
+    this.embala = Math.max(0, this.embala - dt / 2.2);
+    if (this.mode !== 'fly') { this.tv = Math.min(1, this.tv + dt / (this.mode === 'ground' ? 5 : 9)); if (this.tv > .3) this.semVoo = false; return; }
+    const total = tempoAt(this.nivel), antes = this.tv; this.tv = Math.max(0, this.tv - dt / total);
+    if (this.tv * total <= 4 && antes * total > 4) { G.toast('Voo acabando'); snd('alerta'); buzz(20); }
+    if (this.tv <= 0 && !this.act) { this.semVoo = true; this.setMode('hover'); this.embala = 1; G.toast('Planando até recuperar as asas'); snd('estol'); }
+  }
+
+  // Frear rente ao chão, em velocidade: pés no chão, rolamento para a frente e corrida ainda desequilibrada.
+  get podeRolar() {
+    if (this.act || this.dead) return false;
+    if (this.mode === 'fly') return this.speed >= 9.5 * this.ritmo && this.alt < Math.max(3.2, -this.v.y * .35);
+    return this.mode === 'hover' && this.flare && this.alt < 6 && this.flareV >= 9.5 * this.ritmo && G.time - this.flareT < .9;
+  }
+  rolamento() {
+    const sp = clamp(this.mode === 'fly' ? this.speed : this.flareV * (1 - .35 * (G.time - this.flareT)), 9, 24), y = Math.min(-13, this.v.y);
+    this.setMode('hover'); this.v.y = y; this.flap = 0; this.guard = 0; snd('esquiva'); this.start({ k: 'manobra', nome: 'rolamento', dur: 9, sp, desce: y, rumo: fwd(this.yaw), toque: 0, i: [0, .8] });
+  }
+  // Chegou ao chão antes de conseguir frear: rola do mesmo jeito, mas se rápido demais sai machucada. Nunca é fatal.
+  tombo(queda) {
+    this.flareV = Math.hypot(this.v.x, this.v.z); this.flareT = G.time; this.rolamento(); this.land();
+    if (queda < 9) return;
+    const dano = Math.min(15, Math.round(3 + (queda - 9) * .8)); this.act.torto = true; this.act.lado = Math.random() < .5 ? -1 : 1; this.hp = Math.max(1, this.hp - dano); this.inv = 1;
+    snd('dor'); snd('bate'); buzz(60); G.flash?.(); G.shake = .6; G.number(this.c, dano, true); G.toast('Rápido demais!', 'ruim'); emit('tombo');
+  }
+  rolando(a, dt) {
+    if (!a.toque) {
+      this.v.copy(a.rumo).multiplyScalar(a.sp).y = a.desce;
+      if (this.mode === 'ground') {
+        a.toque = a.t; a.dur = a.t + (a.torto ? .95 : .68); a.sp = Math.min(a.sp, 20); snd('passo'); snd('pisa'); buzz(30); G.shake = Math.max(G.shake, .3); burst(this.p, '#e9dcc0', 16, 7, .14, .5, 3);
+      } else if (a.t > .9) this.act = null;
+      return;
+    }
+    if (this.mode !== 'ground') { this.act = null; this.spinX = 0; return; }
+    const q = clamp((a.t - a.toque - .1) / (a.dur - a.toque - .1), 0, 1), s = this.stickDir(); a.q = q;
+    if (s.length() > .3) { this.yaw = dampAng(this.yaw, yawOf(s), 1.6, dt); a.rumo = fwd(this.yaw); }
+    this.v.copy(a.rumo).multiplyScalar(lerp(a.sp, 8.5, smooth(0, 1, q))); this.spinX = PI2 * smooth(0, 1, q); if (a.torto) { this.spinZ = a.lado * Math.sin(q * Math.PI) * 1.1; this.spinY = a.lado * Math.sin(q * Math.PI) * .7; }
+    this.drop = damp(this.drop, -.42 * Math.sin(clamp(q * 1.15, 0, 1) * Math.PI) - .12 * (1 - q), 25, dt); if (q > 0 && q < .8 && Math.random() < .5) burst(this.p, '#d8cf9a', 1, 3, .1, .4, 4);
+  }
+
   // Pairar em velocidade: as pernas passam à frente e ela bate as asas contra o vento até parar.
   // Quanto mais rápido vinha, mais batidas. Atacar, esquivar ou voar interrompe.
   freada() {
-    const x = this.speed / this.ritmo, forca = clamp((x - 11) / 12, 0, 1), dir = V().copy(this.v).normalize();
+    const x = this.speed / this.ritmo, forca = clamp((x - 11) / 12, 0, 1), dir = V().copy(this.v).normalize(), duro = this.embalo;
     this.setMode('hover'); if (x < 9.5) { this.v.multiplyScalar(.7); this.beat(); return; }
-    this.freia = { t: 0, n: 2 + Math.round(forca * 2), forca, dir, v0: V(this.v.x, 0, this.v.z), bateu: 0 }; this.flap = 0; this.leanV = 0; snd('esquiva'); buzz(15); emit('freada');
+    this.freia = { t: 0, n: 2 + Math.round(forca * 2 + duro), forca, duro, dir, v0: V(this.v.x, 0, this.v.z), bateu: 0 }; this.flap = 0; this.leanV = 0; snd('esquiva'); buzz(15); emit('freada');
+    // Vindo de um mergulho com impulso, a freada custa fôlego e ela ainda desce bastante antes de parar.
+    if (duro > .2) { const custo = 14 * duro; this.freia.fraca = this.fol < custo; this.fol = Math.max(0, this.fol - custo); this.folWait = .6; if (this.freia.fraca) G.toast('Sem fôlego para frear', 'ruim'); }
   }
   freando(dt, held) {
     const b = this.freia; b.t += dt; const w = this.stickDir().multiplyScalar(9), u = (b.t - ARMA) / BATE, q = u - Math.floor(u), pulso = u > 0 && q < DOWN ? Math.sin(q / DOWN * Math.PI) : 0;
     if (u > b.bateu) {
       b.bateu++; const g = lerp(.4, .8, b.forca) * (1 - (b.bateu - 1) / (b.n + 1)), frente = V().copy(this.c).addScaledVector(b.dir, 1.1);
-      snd('asa'); buzz(12); wave(frente, '#ffffff', 1.1 + 1.1 * g, .28, this.h.root.quaternion); burst(frente, '#e9fff8', Math.round(4 + 8 * g), 4 + 4 * g, .08, .4, 0); G.shake = Math.max(G.shake, .16 * g);
+      snd('asa'); buzz(12); wave(frente, '#ffffff', 1.1 + 1.1 * g, .28, this.h.root.quaternion); burst(frente, '#e9fff8', Math.round(4 + 8 * g), 4 + 4 * g, .08, .4, 0); G.shake = Math.max(G.shake, (.16 + .4 * b.duro) * g);
     }
     // Ela continua indo para a frente: cada batida tira um tanto da velocidade e o resto se perde no planeio.
-    const feito = u < 0 ? 0 : clamp((Math.floor(u) + .45 * q + .55 * smooth(0, DOWN + .1, q)) / b.n, 0, 1), resta = (1 - .06 * clamp(b.t / ARMA, 0, 1)) * (1 - feito) ** 1.2, solta = feito * feito;
+    const feito = u < 0 ? 0 : clamp((Math.floor(u) + .45 * q + .55 * smooth(0, DOWN + .1, q)) / b.n, 0, 1), resta = (1 - .06 * clamp(b.t / ARMA, 0, 1)) * (1 - feito) ** (1.2 + 1.1 * b.duro), solta = feito * feito;
     this.v.x = b.v0.x * resta + w.x * solta; this.v.z = b.v0.z * resta + w.z * solta; // o direcional volta a mandar aos poucos
     if (I.sx || I.sy) this.yaw = dampAng(this.yaw, yawOf(w), 7 * solta, dt);
-    const y = I.held.descer ? -6 : (pulso * 5 - 1) * lerp(.5, 1, b.forca); this.v.y = damp(this.v.y, y, 4, dt);
-    this.speed = this.v.length(); this.mola = .7;
+    const y = I.held.descer ? -6 : (pulso * 5 - 1) * lerp(.5, 1, b.forca); this.v.y = damp(this.v.y, y, b.fraca ? .8 : lerp(4, 1.3, b.duro), dt);
+    this.speed = this.v.length(); this.mola = .7; if (b.duro) this.roll += Math.sin(G.time * 15) * 5 * b.duro * (1 - feito) * dt;
     if (u >= b.n) this.freia = null;
   }
 
   // Pouso em pé: abre as asas, joga as pernas para a frente e desce devagar.
-  flareNow() { const s = Math.min(this.speed, 14); this.setMode('hover'); this.v.copy(fwd(this.yaw)).multiplyScalar(s * .75).y = -4; this.flare = true; snd('asa'); }
+  flareNow() { const s = Math.min(this.speed, 14); this.flareV = this.speed; this.flareT = G.time; this.setMode('hover'); this.v.copy(fwd(this.yaw)).multiplyScalar(s * .75).y = -4; this.flare = true; snd('asa'); }
 
   // Voo de verdade: a altura vira velocidade no mergulho e a subida cobra de volta.
   fly(dt, st, held, brake) {
@@ -398,17 +457,19 @@ export class Player {
     this.roll = damp(this.roll, clamp(-this.turn * .85, -1.35, 1.35), 6, dt);
 
     const cruise = 12.5 * f;
-    let acc = -Math.sin(this.pitch) * (this.pitch > 0 ? 10 : 16) * f - (this.speed - cruise) * (this.speed > cruise ? .5 : 1);
+    this.embalo = Math.max(0, this.embalo - (this.pitch < -.2 ? 0 : dt * .3));
+    // Acima do cruzeiro a velocidade se perde aos poucos até a padrão. Subindo no impulso, a altura vem das asas e não freia nem acelera.
+    let acc = -Math.sin(this.pitch) * (this.pitch > 0 ? 10 * (1 - clamp(this.lift / 4, 0, 1)) : 16) * f - (this.speed - cruise) * (this.speed > cruise ? lerp(.38, .5, clamp(-this.pitch * 2, 0, 1)) : 1);
     const ar = clamp((this.teto - this.p.y) / 5, 0, 1); this.lift = damp(this.lift, 0, 1.7, dt);
     if (this.treme > 0) { this.treme -= dt; this.turn += Math.sin(G.time * 17) * 5 * dt; this.roll += Math.sin(G.time * 19) * 7 * dt; }
     if (brake || down) acc -= Math.max(0, this.speed - 9) * 2;
     if (this.queda > 0) acc += 6;
-    this.speed = clamp(this.speed + acc * dt, 4.5, this.max);
+    this.speed = clamp(this.speed + acc * dt, 4.5, this.limite);
 
     // Sustentação: primeiro avisa, só depois o nariz cai. Nunca tira o voo da mão do jogador.
-    const low = this.speed < 7.6 * f && this.pitch > .2 && this.queda <= 0;
+    const low = this.speed < 7.6 * f && this.pitch > .2 && this.queda <= 0 && this.lift < 2;
     // aviso 1 (amarelo): subindo sem força e perdendo velocidade. aviso 2 (vermelho): prestes a cair.
-    const fraca = this.pitch > .2 && acc < -.4 && this.speed < 11.5 * f && this.queda <= 0, antes = this.aviso;
+    const fraca = this.lift < 2 && this.pitch > .2 && acc < -.4 && this.speed < 11.5 * f && this.queda <= 0, antes = this.aviso;
     this.aviso = this.queda > 0 ? 3 : low ? 2 : fraca ? 1 : 0; if (this.aviso === 1 && !antes) { snd('alerta'); buzz(20); }
     this.stall = clamp(this.stall + (low ? dt / 2 : -dt * 2.5), 0, 1);
     if (low && (this.beepT -= dt) <= 0) { this.beepT = .34 - this.stall * .18; snd('estol'); buzz(15); }
@@ -416,12 +477,13 @@ export class Player {
     this.v.copy(fwd(this.yaw, this.pitch)).multiplyScalar(this.speed).y += this.lift * ar;
 
     // Perto do chão, continuar descendo vira pouso em pé.
-    if (this.alt < Math.max(2.6, -this.v.y * .5) && this.queda <= 0 && (down || (this.pitch < -.12 && sy < -.08 && !t))) this.flareNow();
+    if (this.alt < Math.max(2.6, -this.v.y * .5) && this.queda <= 0 && this.embalo < .3 && (down || (this.pitch < -.12 && sy < -.08 && !t))) this.flareNow(); // no mergulho com impulso ninguém freia por ela
   }
 
   runAct(a, dt) {
     const k = clamp(a.t / a.dur, 0, 1);
-    if (a.k === 'manobra') {
+    if (a.nome === 'rolamento') this.rolando(a, dt);
+    else if (a.k === 'manobra') {
       if (a.dir && this.mode === 'fly') a.firme = (a.firme || 0) + (this.segura(a) ? dt : 0);
       if (a.nome === 'tonneau') {
         this.spinZ = PI2 * a.side * (1 - (1 - k) ** 2);
@@ -518,21 +580,22 @@ export class Player {
   }
   segura(a) { return ({ dir: I.sx, esq: -I.sx, cima: I.sy, baixo: -I.sy })[a.dir] > .45; }
   finish(a) {
-    if (a.nome === 'looping') { this.pitch = 0; this.speed = Math.min(this.max, a.sp + 2); }
-    if (a.nome === 'reversao') { this.yaw += Math.PI; this.pitch = 0; this.roll = 0; this.speed = Math.min(this.max, a.sp + 1); }
+    if (a.nome === 'rolamento') { this.tropeco = 1; this.ph = 0; emit('rolamento'); }
+    if (a.nome === 'looping') { this.pitch = 0; this.speed = Math.min(this.limite, a.sp + 2); }
+    if (a.nome === 'reversao') { this.yaw += Math.PI; this.pitch = 0; this.roll = 0; this.speed = Math.min(this.limite, a.sp + 1); }
     // Acrobacia pede controle: segurar o direcional para o lado da manobra. A experiência de voo perdoa mais.
     if (a.k === 'manobra' && a.dir && this.mode === 'fly') {
-      if (a.firme / a.dur >= lerp(.6, .35, (this.voo - 1) / 9)) { this.speed = Math.min(this.max, this.speed + 3); this.gain(8); this.fol = Math.min(this.folMax, this.fol + 8); G.toast(NOME[a.nome] + (a.nome === 'reversao' ? ' limpa!' : ' limpo!'), 'bom'); emit(a.nome + '_ok'); G.ganhaVoo?.(6); }
+      if (a.firme / a.dur >= lerp(.6, .35, (this.voo - 1) / 9)) { this.speed = Math.min(this.limite, this.speed + 3); this.gain(8); this.fol = Math.min(this.folMax, this.fol + 8); G.toast(NOME[a.nome] + (a.nome === 'reversao' ? ' limpa!' : ' limpo!'), 'bom'); emit(a.nome + '_ok'); G.ganhaVoo?.(6); }
       else { this.speed *= a.nome === 'tonneau' ? .85 : .62; if (a.nome !== 'tonneau') { this.treme = .8; G.shake = .25; } G.toast('Saiu torto, segure o direcional', 'ruim'); G.ganhaVoo?.(2); }
     }
-    if (a.k === 'rasante') this.speed = Math.min(this.max, a.sp);
+    if (a.k === 'rasante') this.speed = Math.min(this.limite, a.sp);
     if (a.k === 'vendaval') { this.strike(8, 26, { around: true, kb: 18, launch: 9, stop: .14 }); this.foco = 0; wave(this.c, '#fff', 11, .6); G.shake = .7; snd('meteoro'); }
     if (this.mode === 'fly') this.v.copy(fwd(this.yaw, this.pitch)).multiplyScalar(this.speed);
   }
 
   checkRings() {
     for (const r of rings) if (r.cd <= 0 && r.m.position.distanceTo(this.c) < 3.6) {
-      r.cd = 14; emit('anel'); if (G.fp) emit('olhos'); snd('anel'); this.fol = this.folMax; this.gain(6); G.ganhaVoo?.(5); if (this.mode === 'fly') this.speed = Math.min(this.max, this.speed + 6);
+      r.cd = 14; emit('anel'); if (G.fp) emit('olhos'); snd('anel'); this.fol = this.folMax; this.gain(6); G.ganhaVoo?.(5); if (this.mode === 'fly') this.speed = Math.min(this.limite, this.speed + 6);
       wave(r.m.position, '#ffe08a', 7, .5, r.m.quaternion); burst(this.c, '#ffe08a', 14, 8, .12, .5, 0);
     }
   }
@@ -546,6 +609,13 @@ export class Player {
         const u = this.ph % 1, fw = this.v.dot(fwd(this.yaw)) / sp, lado = this.v.dot(right(this.yaw)) / sp, a = passada(u, sp, fw, lado); this.ph += dt * gait(sp).hz;
         pose = a.pose; k = 38; this.bob = -a.dip; desl = a.desl; if (Math.floor(this.ph * 2) > Math.floor((this.ph - dt * gait(sp).hz) * 2) && sp > 2.5 && !this.act) { snd('pisa'); if (sp > 6) burst(this.p, '#d8cf9a', 2, 1.6, .07, .35, 2); }
       } else { pose = POSES.idle(t); this.ph = 0; }
+      if (!a) this.spinZ = 0;
+      if (this.tropeco > 0 && !a && sp > .35) { // corrida desengonçada: tronco adiantado, braços rodando e asas buscando equilíbrio
+        const c = Math.min(1, this.tropeco * 1.25), o = this.ph * PI2, mexe = (n, v) => { pose[n] = [0, 1, 2].map(i => lerp((pose[n] || [0, 0, 0])[i], v[i], c)); };
+        mexe('armL', [-.7 + Math.sin(t * 12) * 1.2, 0, 1.15 + Math.cos(t * 12) * .35]); mexe('elbowL', [-.35, 0, 0]); mexe('armR', [-.5 + Math.cos(t * 10) * 1.1, 0, -1.15 - Math.sin(t * 10) * .35]); mexe('elbowR', [-.35, 0, 0]);
+        pose.chest = [pose.chest[0] + .36 * c, pose.chest[1], pose.chest[2] + Math.sin(o) * .28 * c]; pose.head = [pose.head[0] - .22 * c, pose.head[1], pose.head[2] - Math.sin(o) * .2 * c];
+        lean = (.32 + Math.sin(t * 7) * .16) * c; this.spinZ = Math.sin(o) * .2 * c; this.bob -= .05 * c * (1 + Math.sin(t * 7)); wy = lerp(wy, .35, c); wz = lerp(wz, .5 + Math.sin(t * 9) * .4, c); wf = lerp(wf, -.45, c); asym = Math.sin(o) * .6 * c;
+      }
       const gira = angDiff(this.girou, this.yaw) / Math.max(dt, .001); this.roll = damp(this.roll, clamp(-gira * sp * .012, -.32, .32), 8, dt); // entra na curva
       if (held && this.asaT > .1 && !a) { pose = POSES.crouch(); low = -.38; wz = 1.2; wf = -.5; wy = .5; }
     } else if (m === 'fall') { pose = POSES.jump(); wy = .5; wz = .5; wf = -.5; }
@@ -625,6 +695,14 @@ export class Player {
         k = 24; wk = 18;
         if (a.nome === 'tonneau') { wy = .8; wz = -.1; wf = -.7; }
         else if (a.nome === 'looping' || a.nome === 'reversao') { pose = { ...POSES.fly(t, 1), chest: [-.35, 0, 0], armL: [.2, 0, 1.1], armR: [.2, 0, -1.1] }; wy = -.1; wz = .15; wf = 0; }
+        else if (a.nome === 'rolamento') {
+          const q = a.q || 0;
+          if (!a.toque) { pose = POSES.pousa(); pose.legL = [-1.05, 0, .1]; pose.legR = [-.75, 0, -.1]; lean = -.4; wy = -.15; wz = .5; wf = .02; k = 18; }
+          else if (q < .08) { pose = POSES.crouch(); lean = .25; wy = .9; wz = .9; wf = -1; k = 34; }
+          else if (a.torto) { pose = POSES.hurt(); wy = .4; wz = .5 + Math.sin(t * 22) * .4; wf = -.5; k = 20; }
+          else if (q < .78) { pose = POSES.tuck(); wy = 1.15; wz = .7; wf = -1.3; k = 30; }
+          else { pose = POSES.crouch(); wy = .5; wz = .7; wf = -.6; k = 22; }
+        }
         else if (a.estrela) pose = POSES.star(); else if (a.nome === 'mortal' && a.s < 0 && a.t < .22) pose = POSES.arch(); else { pose = POSES.tuck(); wy = 1.1; }
       }
     }
@@ -633,7 +711,7 @@ export class Player {
       else if (!a && !this.freia && !this.preso && this.guard <= 0 && this.shootT <= .06 && this.carga <= .12) pose = { ...pose, armR: [-.95, 0, -.12], elbowR: [-.75, 0, 0], handR: [1, .25, 0] };
     }
     if (this.dead) { pose = POSES.hurt(); lean = m === 'ground' ? -1.45 : -.6; if (m === 'ground') low = -.8; }
-    if (a?.nome !== 'rola') this.drop = damp(this.drop, low, 16, dt);
+    if (a?.nome !== 'rola' && !a?.toque) this.drop = damp(this.drop, low, 16, dt);
     this.girou = this.yaw; if (m !== 'fly') { this.pitch = damp(this.pitch, 0, 8, dt); if (m !== 'ground') this.roll = damp(this.roll, m === 'hover' ? clamp(this.v.dot(right(this.yaw)) * .075, -.65, .65) : 0, 7, dt); }
     // Na freada o corpo balança como mola: passa do ponto, volta e assenta.
     this.mola = Math.max(0, this.mola - dt);
@@ -643,7 +721,7 @@ export class Player {
     h.lean.rotation.x = this.leanX; h.root.position.copy(this.c).y += this.drop + this.bob;
     h.root.rotation.set(-this.pitch + this.spinX, this.yaw + this.spinY, this.roll * (G.fp && m === 'fly' ? G.opt.calma ? .1 : .42 : 1) + this.spinZ);
     h.root.visible = !(this.inv > 0 && !a && !this.dead && Math.sin(t * 45) > .4);
-    { const voa = G.fp && m === 'fly'; h.dentro(G.fp, voa, voa && a?.k !== 'rasante'); } if (G.fp && a?.k === 'manobra' && ['rola', 'mortal'].includes(a.nome)) h.root.visible = false; // o corpo girando taparia a vista
+    { const voa = G.fp && m === 'fly'; h.dentro(G.fp, voa, voa && a?.k !== 'rasante'); } if (G.fp && a?.k === 'manobra' && ['rola', 'mortal', 'rolamento'].includes(a.nome)) h.root.visible = false; // o corpo girando taparia a vista
     h.root.updateMatrixWorld(true);
     this.swordTrail.update(!!a && ['golpe', 'lanca', 'rasante', 'mergulho', 'vendaval', 'estocada', 'contra'].includes(a.k), h.tipA.getWorldPosition(V()), h.tipB.getWorldPosition(V()));
     this.tips.forEach((tr, i) => {

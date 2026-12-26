@@ -3,7 +3,7 @@ import { T, G, V, clamp, lerp, damp, dampAng, angDiff, fwd, yawOf, rnd } from '.
 import { I, initInput, layout, view, clearInput } from './input.js';
 import { buildWorld, updateWorld, floorAt, ground, blocked, rings } from './world.js';
 import { initFx, updateFx, startAudio, windSound, snd } from './fx.js';
-import { Player, ABRE, folAt, tetoAt, maxAt } from './player.js';
+import { Player, ABRE, folAt, tetoAt, maxAt, tempoAt } from './player.js';
 import { Enemy, updateShots, clearAll } from './enemies.js';
 
 const $ = id => document.getElementById(id);
@@ -69,7 +69,7 @@ function cameraOlhos(dt, entrou) {
   // Voando, o ponto de vista acompanha o corpo deitado; em pé, segue a cabeça com o balanço amaciado.
   const alvo = V();
   if (fly) alvo.set(0, .14, .3).applyQuaternion(olho.q);
-  else { P.h.head.localToWorld(alvo.set(0, .13, .06)).sub(P.c).addScaledVector(fwd(cam.yaw), .08); alvo.y -= P.bob * .6; if (a) alvo.set(0, .6 - Math.sin(clamp(a.t / a.dur, 0, 1) * Math.PI) * (a.nome === 'rola' ? .75 : .1), 0); }
+  else { P.h.head.localToWorld(alvo.set(0, .13, .06)).sub(P.c).addScaledVector(fwd(cam.yaw), .08); alvo.y -= P.bob * .6; if (a) alvo.set(0, .6 - Math.sin(clamp(a.t / a.dur, 0, 1) * Math.PI) * (a.nome === 'rola' || a.toque ? .75 : .1), 0); }
   if (entrou || gira) olho.off.copy(alvo); else for (const k of ['x', 'y', 'z']) olho.off[k] = damp(olho.off[k], alvo[k], 14, dt);
   camera.position.copy(P.c).add(olho.off); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + .3);
   if (G.shake > 0 && !calma) { const s = G.shake * .1; camera.position.add(V(rnd(-s, s), rnd(-s, s), rnd(-s, s))); }
@@ -132,11 +132,14 @@ function updateHud(dt) {
   set('vn', G.voo, v => $('vooT').textContent = `Voo ${v}`); set('vx', G.voo >= 10 ? 1 : Math.round(G.vxp / precisaVoo() * 50) / 50, v => $('vxp').style.transform = `scaleX(${v})`);
   const ma = P.act?.k === 'manobra' && P.mode === 'fly' && P.act.dir ? P.act : null; set('guia', ma ? ma.dir : '', v => $('guia').className = v); set('firme', !!ma && P.segura(ma), v => $('guia').parentElement.classList.toggle('firme', v)); bar('foco', P.foco); set('cheio', P.foco >= 100, v => $('bEspecial').classList.toggle('cheio', v));
   set('mode', P.mode, v => { $('lAsa').textContent = ACTION[v][0]; $('lVoo').textContent = ACTION[v][1]; $('bVoo').classList.toggle('ativo', v === 'fly'); $('voo').classList.toggle('on', v !== 'ground'); $('bDescer').classList.toggle('some', v === 'ground'); });
+  set('rolar', P.podeRolar, v => { $('lVoo').textContent = v ? 'Rolar' : ACTION[P.mode][1]; $('bVoo').classList.toggle('pulsa', v); });
+  // Anel em volta do botão: quanto resta do tempo de voo. Vermelho nos últimos segundos e enquanto as asas descansam.
+  set('tv', Math.round(P.tv * 50), v => $('bVoo').style.setProperty('--t', v * 2 + '%')); set('tvc', P.tv < 1 || P.mode === 'fly', v => $('bVoo').classList.toggle('tempo', v)); set('tvf', P.semVoo || (P.mode === 'fly' && P.tv * tempoAt(P.nivel) <= 4), v => $('bVoo').classList.toggle('fim', v));
   set('estol', P.mode === 'fly' ? P.aviso : 0, v => { $('estol').className = 'hud' + (v ? ' on' : '') + (v === 1 ? ' leve' : ''); $('bAsa').classList.toggle('pulsa', v > 0); if (v) $('estolT').textContent = ['', 'Subindo sem força', 'Vai perder sustentação!', 'Caindo: ganhando velocidade'][v]; });
   if (P.aviso) $('estolB').style.transform = `scaleX(${P.aviso === 3 ? 0 : P.aviso === 1 ? 1 : 1 - P.stall})`;
   set('atk', P.preso ? 'Arremessar' : P.contra > 0 ? 'Contra!' : 'Atacar', v => { $('lAtaque').textContent = v; $('bAtaque').classList.toggle('pulsa', v !== 'Atacar'); });
   set('carga', P.carga > .55 ? 2 : P.carga > .12 ? 1 : 0, v => $('bFlecha').classList.toggle('pulsa', v === 2));
-  set('sp', Math.round(P.v.length() * 1.8) * 2, v => $('vel').textContent = v); set('alt', Math.round(P.alt), v => $('alt').textContent = v);
+  set('sp', Math.round((P.mode === 'fly' && !P.act ? P.speed : P.v.length()) * 1.8) * 2, v => $('vel').textContent = v); set('alt', Math.round(P.alt), v => $('alt').textContent = v);
   const t = P.lock; set('lock', !!t, v => { $('bAlvo').classList.toggle('ativo', v); $('alvo').classList.toggle('on', v); });
   const s = t && project(t.c); $('mira').style.display = s && !s.behind ? '' : 'none';
   if (t) { $('mira').style.transform = `translate(${s.x}px,${s.y}px)`; set('nome', t.name, v => $('alvoNome').textContent = v); bar('alvoHp', Math.max(0, t.hp / t.max * 100)); }
@@ -161,7 +164,7 @@ const NOMES = { mortal: 'mortal liberado', looping: 'looping liberado', reversao
 const guarda = () => save('evolucao', { nivel: G.nivel, xp: G.xp, voo: G.voo, vxp: G.vxp });
 function cartao(titulo, extra) {
   const n = (G.nivel + G.voo) / 2; if (G.mode === 'combate') { P.fol = P.folMax; P.hp = 100; } snd('perfeita'); guarda();
-  $('subiuT').textContent = titulo; $('subiuD').textContent = `Fôlego ${folAt(n)} · altura ${tetoAt(n)} m · até ${Math.round(maxAt(n) * 3.6)} km/h${extra ? ' · ' + extra : ''}`;
+  $('subiuT').textContent = titulo; $('subiuD').textContent = `Fôlego ${folAt(n)} · altura ${tetoAt(n)} m · ${Math.round(maxAt(n) * 3.6)} km/h · voo de ${tempoAt(n)} s${extra ? ' · ' + extra : ''}`;
   $('subiu').classList.add('on'); clearTimeout(subiuT); subiuT = setTimeout(() => $('subiu').classList.remove('on'), 3200);
 }
 G.ganhaXp = n => {
@@ -181,12 +184,14 @@ let subiuT;
 const LESSONS = [
   ['anda', 'Ande', 'Arraste o dedo no lado esquerdo da tela. No lado direito, arraste para girar a câmera.'],
   ['decola', 'Decole', 'Segure o botão SALTAR até ela subir para o céu.'],
-  ['voo', 'Voe rápido', 'Toque em VOAR. O direcional passa a inclinar, subir e mergulhar.'],
-  ['bate', 'Bata as asas', 'Em movimento ela plana e perde altura. Cada toque em SUBIR ou IMPULSO é uma batida: gasta fôlego e recupera altura. Segure SUBIR para emendar batidas. Planar descansa.', 4],
+  ['voo', 'Voe rápido', 'Toque em VOAR. O direcional passa a inclinar, subir e mergulhar. O anel em volta do botão mostra o tempo de voo, que recarrega planando ou no chão.'],
+  ['bate', 'Bata as asas', 'Em movimento ela plana e perde altura. Cada toque em SUBIR é uma batida: gasta fôlego e recupera altura. Voando, é IMPULSO mirando para cima. Segure SUBIR para emendar batidas. Planar descansa.', 4],
   ['pousa', 'Pouse em pé', 'Segure DESCER até ela tocar o chão. Funciona voando ou pairando.'],
-  ['anel', 'Passe por 3 anéis de vento', 'Decole e voe de novo. IMPULSO mirando para cima dá altura, mirando para a frente dá velocidade.', 3],
+  ['anel', 'Passe por 3 anéis de vento', 'Decole e voe de novo. IMPULSO mirando para cima dá só altura, mirando para a frente dá só velocidade, que se perde aos poucos.', 3],
   ['olhos', 'Visão de pássaro', 'Toque no olho, ao lado da pausa, e passe por um anel vendo pelos olhos dela. Toque de novo para voltar.'],
   ['freada', 'Freada no ar', 'Voando com velocidade, toque em PAIRAR. Ela joga as pernas à frente e freia batendo as asas.'],
+  ['rolamento', 'Pouso com rolamento', 'Voe rápido e bem rente ao chão. Quando PAIRAR virar ROLAR, toque: ela põe os pés no chão, rola e sai correndo.'],
+  ['mergulha', 'Mergulho com impulso', 'Lá do alto, aponte para baixo e toque em IMPULSO. A queda passa do limite, mas a freada fica bruta: freie cedo ou ela se machuca no chão.'],
   ['tonneau_ok', 'Tonneau limpo', 'Voando, deslize ESQUIVA para um lado e segure o direcional para o mesmo lado até terminar.'],
   ['looping_ok', 'Looping limpo', 'Voando com velocidade, deslize ESQUIVA para cima e segure o direcional para cima até completar.'],
   ['reversao_ok', 'Reversão limpa', 'Voando, deslize ESQUIVA para baixo e segure o direcional para baixo. Ela volta na direção contrária.'],
