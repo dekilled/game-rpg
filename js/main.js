@@ -1,0 +1,198 @@
+// Laço do jogo, câmera, interface, treino e ondas.
+import { T, G, V, clamp, lerp, damp, dampAng, fwd, yawOf, rnd } from './core.js';
+import { I, initInput, layout, view, clearInput } from './input.js';
+import { buildWorld, updateWorld, floorAt, ground, blocked, rings } from './world.js';
+import { initFx, updateFx, startAudio, windSound, snd } from './fx.js';
+import { Player } from './player.js';
+import { Enemy, updateShots, clearAll } from './enemies.js';
+
+const $ = id => document.getElementById(id);
+const save = (k, v) => { try { localStorage.setItem('elfa.' + k, JSON.stringify(v)); } catch { /* sem armazenamento */ } };
+const load = k => { try { return JSON.parse(localStorage.getItem('elfa.' + k)); } catch { return null; } };
+Object.assign(G.opt, { calma: matchMedia('(prefers-reduced-motion:reduce)').matches }, load('opt'));
+
+const stage = $('stage'), renderer = new T.WebGLRenderer({ canvas: $('cena'), antialias: devicePixelRatio < 2, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
+let res = Math.min(devicePixelRatio, 1.75);
+const scene = G.scene = new T.Scene(), camera = G.camera = new T.PerspectiveCamera(60, 1, .1, 900);
+const cam = G.cam = { yaw: 0, pitch: .2, dist: 6, d: 6, look: V(), fov: 60 };
+buildWorld(scene); initFx(scene); const P = G.player = new Player(scene);
+
+function resize() {
+  layout(); renderer.setPixelRatio(res); renderer.setSize(view.w, view.h, false);
+  camera.aspect = view.w / view.h; camera.updateProjectionMatrix();
+}
+initInput(stage); addEventListener('resize', resize);
+
+// ---------- câmera ----------
+function setFov(f, k) {
+  if (view.w < view.h) f = Math.min(88, f * 1.2);
+  cam.fov = lerp(cam.fov, f, k); if (Math.abs(camera.fov - cam.fov) > .02) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
+}
+function updateCamera(dt) {
+  if (G.mode === 'menu') {
+    const wide = view.w > view.h, a = Math.sin(G.time * .18) * .7 + .5, s = wide ? 1.25 : 0, d = wide ? 4.3 : 5.6;
+    camera.position.set(P.c.x + Math.sin(a) * d, P.c.y + .5, P.c.z + Math.cos(a) * d);
+    camera.lookAt(P.c.x - Math.cos(a) * s, P.c.y + (wide ? .15 : -.55), P.c.z + Math.sin(a) * s); setFov(50, 1); return;
+  }
+  const fly = P.mode === 'fly', man = ['looping', 'reversao'].includes(P.act?.nome), sens = 2.9 / Math.min(view.w, view.h);
+  cam.yaw -= I.lookX * sens; cam.pitch = clamp(cam.pitch + I.lookY * sens * .8, -1, 1.25); I.lookX = I.lookY = 0;
+  const free = G.time - I.lookT > (fly ? .7 : 1.6), t = P.lock;
+  if (t && free) {
+    const d = V().copy(t.c).sub(P.c);
+    if (d.length() > 2.5) { cam.yaw = dampAng(cam.yaw, yawOf(d), fly ? 3.2 : 5, dt); cam.pitch = damp(cam.pitch, clamp(-Math.atan2(d.y, Math.max(5, Math.hypot(d.x, d.z))) * .75 + .17, -.75, 1.05), 4, dt); }
+  } else if (fly && free) {
+    const yaw = P.act?.nome === 'reversao' && P.act.t > .45 ? P.yaw + Math.PI : P.yaw;
+    cam.yaw = dampAng(cam.yaw, yaw, 3.8, dt); if (!man) cam.pitch = damp(cam.pitch, .13 - P.pitch * .62, 3, dt);
+  } else if (free && P.mode === 'ground' && I.sy > -.5) cam.yaw -= I.sx * .9 * dt;
+  cam.dist = damp(cam.dist, (P.mode === 'ground' ? 5.4 : fly ? 5.6 + P.speed * .05 + (man ? 5 : 0) : 6) * (view.w < view.h ? 1.35 : 1) + (t ? 1 : 0), 4, dt);
+  // Persegue de perto, com folga máxima para a elfa nunca sair do quadro.
+  const goal = V(P.c.x, P.c.y + .65, P.c.z), gap = V().copy(cam.look).sub(goal).multiplyScalar(Math.exp(-(man ? 6 : 14) * dt));
+  if (gap.length() > 5) gap.setLength(5); cam.look.copy(goal).add(gap);
+  const back = fwd(cam.yaw, -cam.pitch).multiplyScalar(-1), q = V(); let d = cam.dist;
+  for (let s = 1; s <= cam.dist; s += .6) { q.copy(cam.look).addScaledVector(back, s); if (blocked(q)) { d = Math.max(1.4, s - .7); break; } }
+  cam.d = d < cam.d ? d : damp(cam.d, d, 5, dt);
+  camera.position.copy(cam.look).addScaledVector(back, cam.d);
+  camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + .35);
+  if (G.shake > 0 && !G.opt.calma) { const s = G.shake * .28; camera.position.add(V(rnd(-s, s), rnd(-s, s), rnd(-s, s))); }
+  camera.lookAt(cam.look); if (!G.opt.calma && fly) camera.rotateZ(-P.roll * .12);
+  setFov(62 + (G.opt.calma ? 0 : clamp((P.v.length() - 14) / 34, 0, 1) * 22), 1 - Math.exp(-4 * dt));
+}
+
+// ---------- interface ----------
+let toastT;
+G.toast = (txt, cls = '') => { const e = $('aviso'); e.textContent = txt; e.className = 'hud on ' + cls; clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 1100); };
+G.flash = () => { const e = $('dor'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); };
+const nums = Array.from({ length: 14 }, () => { const el = document.createElement('i'); $('nums').append(el); return { el, t: 0, p: V() }; }); let ni = 0;
+G.number = (p, n, big) => { const o = nums[ni = (ni + 1) % nums.length]; o.p.copy(p).add(V(rnd(-.6, .6), rnd(.4, 1), rnd(-.6, .6))); o.t = .75; o.el.textContent = n; o.el.className = big ? 'g' : ''; };
+const arrows = Array.from({ length: 6 }, () => { const e = document.createElement('b'); $('nums').append(e); return e; });
+const pr = V();
+const project = p => { pr.copy(p).project(camera); return { x: (pr.x * .5 + .5) * view.w, y: (-pr.y * .5 + .5) * view.h, behind: pr.z > 1 }; };
+let hud = {}; const set = (k, v, f) => { if (hud[k] !== v) { hud[k] = v; f(v); } };
+const ACTION = { ground: ['Saltar', 'Decolar'], fall: ['Abrir asas', 'Voar'], hover: ['Subir', 'Voar'], fly: ['Impulso', 'Pairar'] };
+
+function updateHud(dt) {
+  const bar = (k, v) => set(k, Math.round(v), n => $(k).style.transform = `scaleX(${n / 100})`);
+  bar('hp', P.hp); bar('fol', P.fol); bar('foco', P.foco); set('cheio', P.foco >= 100, v => $('bEspecial').classList.toggle('cheio', v));
+  set('mode', P.mode, v => { $('lAsa').textContent = ACTION[v][0]; $('lVoo').textContent = ACTION[v][1]; $('bVoo').classList.toggle('ativo', v === 'fly'); $('voo').classList.toggle('on', v !== 'ground'); });
+  set('sp', Math.round(P.v.length() * 1.8) * 2, v => $('vel').textContent = v); set('alt', Math.round(P.alt), v => $('alt').textContent = v);
+  const t = P.lock; set('lock', !!t, v => { $('bAlvo').classList.toggle('ativo', v); $('alvo').classList.toggle('on', v); });
+  const s = t && project(t.c); $('mira').style.display = s && !s.behind ? '' : 'none';
+  if (t) { $('mira').style.transform = `translate(${s.x}px,${s.y}px)`; set('nome', t.name, v => $('alvoNome').textContent = v); bar('alvoHp', Math.max(0, t.hp / t.max * 100)); }
+  if ((G.comboT -= dt) <= 0) G.combo = 0;
+  set('combo', G.combo > 2 ? G.combo : 0, v => { $('combo').classList.toggle('on', v > 0); if (v) $('combo').firstElementChild.textContent = v; });
+  for (const o of nums) if (o.t > 0) { o.t -= dt; o.p.y += dt * 1.4; const s = project(o.p); o.el.style.opacity = s.behind ? 0 : clamp(o.t * 3, 0, 1); o.el.style.transform = `translate(${s.x}px,${s.y}px)`; }
+  // Setas na borda para inimigos fora da tela, vermelhas quando vão atacar.
+  let n = 0; const m = 34, cx = view.w / 2, cy = view.h / 2;
+  if (G.mode === 'combate') for (const e of G.enemies) {
+    if (n >= arrows.length) break;
+    const s = project(e.c); if (!s.behind && s.x > 0 && s.x < view.w && s.y > 0 && s.y < view.h) continue;
+    let dx = s.x - cx, dy = s.y - cy; if (s.behind) { dx = -dx; dy = -dy; }
+    const k = Math.min((cx - m) / Math.abs(dx || .01), (cy - m) / Math.abs(dy || .01)), a = arrows[n++];
+    a.style.display = 'block'; a.className = e.danger ? 'mal' : ''; a.style.transform = `translate(${cx + dx * k}px,${cy + dy * k}px) rotate(${Math.atan2(dy, dx)}rad)`;
+  }
+  for (; n < arrows.length; n++) arrows[n].style.display = 'none';
+}
+
+// ---------- modos ----------
+const LESSONS = [
+  ['anda', 'Ande', 'Arraste o dedo no lado esquerdo da tela. No lado direito, arraste para girar a câmera.'],
+  ['decola', 'Decole', 'Segure o botão SALTAR até ela subir para o céu.'],
+  ['voo', 'Voe rápido', 'Toque em VOAR. O direcional passa a inclinar, subir e mergulhar.'],
+  ['anel', 'Passe por 3 anéis de vento', 'Mergulhe para ganhar velocidade. Segure IMPULSO para acelerar.', 3],
+  ['tonneau', 'Tonneau', 'Voando, deslize o botão ESQUIVA para um lado.'],
+  ['looping', 'Looping', 'Voando, deslize ESQUIVA para cima.'],
+  ['reversao', 'Reversão', 'Voando, deslize ESQUIVA para baixo: ela vira e volta na direção contrária.'],
+  ['rasante', 'Ataque rasante', 'Trave um balão com ALVO, voe até ele e toque em ATACAR. Mais velocidade, mais dano.'],
+  ['comboaereo', 'Combo no ar', 'Toque em PAIRAR e acerte 4 golpes seguidos num balão. O último joga para o chão.'],
+  ['meteoro', 'Meteoro', 'Pairando, segure ATACAR. Quanto mais alto, mais forte.'],
+  ['mortal', 'Mortal', 'No chão, deslize ESQUIVA para cima ou para baixo.'],
+  ['lanca', 'Lance para o céu', 'No chão, perto do boneco, segure ATACAR para subir junto com ele.'],
+  ['apara', 'Apare um tiro', 'Toque em GUARDA no instante em que o tiro chegar. Ele volta para quem atirou.'],
+  ['perfeita', 'Esquiva perfeita', 'Esquive bem na hora do golpe e o tempo desacelera.'],
+];
+const SHOOTER = ['apara', 'perfeita'];
+let lesson = 0, base = 0, waveN = 0, waveT = 0, spawnT = 0;
+function showLesson() {
+  const l = LESSONS[lesson]; base = G.ev[l?.[0]] || 0; $('licao').hidden = false; $('pular').hidden = !l; hud.lp = null;
+  $('lt').textContent = l ? l[1] : 'Treino completo'; $('ld').textContent = l ? l[2] : 'Você domina o básico. Continue treinando ou vá para o combate no menu de pausa.';
+  $('ln').textContent = l ? `${lesson + 1} de ${LESSONS.length}` : '';
+  if (!SHOOTER.includes(l?.[0])) for (const e of G.enemies) if (e.type === 'olho' && e.alive) e.remove();
+}
+const near = (d, y) => { const a = rnd(6.28), x = clamp(P.p.x + Math.sin(a) * d, -125, 125), z = clamp(P.p.z + Math.cos(a) * d, -125, 125); return [x, floorAt(x, z) + y, z]; };
+const DUMMIES = [['boneco', 0, 0, 6], ['boneco', 7, 0, 2], ['balao', 0, 15, 12], ['balao', -14, 20, -6], ['balao', 26, 31, 30], ['balao', -36, 48, -28]];
+function training(dt) {
+  const alive = G.enemies.filter(e => e.alive);
+  if ((spawnT -= dt) <= 0) { spawnT = 2; for (const [t, x, y, z] of DUMMIES) if (!alive.some(e => e.type === t && e.home.x === x)) G.enemies.push(new Enemy(t, x, y, z)); }
+  if (P.hp < 40) P.hp = 100;
+  const l = LESSONS[lesson]; if (!l) return;
+  if (SHOOTER.includes(l[0]) && !alive.some(e => e.type === 'olho')) G.enemies.push(new Enemy('olho', ...near(14, 6), { hp: 3, pow: .3 }));
+  const need = l[3] || 1, got = (G.ev[l[0]] || 0) - base;
+  if (need > 1) set('lp', got, v => $('ln').textContent = `${v} de ${need}`);
+  if (got >= need) { G.toast(l[1] + ' ✓', 'bom'); snd('anel'); lesson++; showLesson(); }
+}
+function waves(dt) {
+  if (P.dead) return;
+  const label = s => set('onda', s, v => $('onda').textContent = v), left = G.enemies.filter(e => e.alive).length;
+  if (left) return label(`Onda ${waveN} · restam ${left}`);
+  if ((waveT -= dt) > 0) return label(`Onda ${waveN + 1} em ${Math.ceil(waveT)}`);
+  const n = ++waveN; waveT = 4; if (n > (load('recorde') || 0)) save('recorde', n); if (n > 1) P.hp = Math.min(100, P.hp + 30);
+  const o = { hp: 1 + n * .06, pow: 1 + n * .04 }, add = (t, d, y, x) => G.enemies.push(new Enemy(t, ...near(d, y), { ...o, ...x }));
+  if (n % 5 === 0) { if (n % 10) add('corvo', 26, 14, { boss: true }); else add('golem', 26, 0, { boss: true }); add('olho', 24, 12); if (n > 5) add('corvo', 22, 10); G.toast('Chefe!', 'ruim'); return; }
+  for (let i = 0; i < Math.min(3, 1 + Math.floor(n / 4)); i++) add('golem', rnd(16, 26), 0);
+  for (let i = 0; i < Math.min(4, Math.ceil(n / 2)); i++) add('corvo', rnd(18, 28), rnd(8, 16));
+  for (let i = 0; i < Math.min(3, Math.floor(n / 2)); i++) add('olho', rnd(20, 30), rnd(8, 14));
+  G.toast('Onda ' + n);
+}
+G.onDeath = () => { G.slow = 1.5; setTimeout(() => { if (P.dead && G.mode === 'combate') { $('fimTxt').textContent = `Você chegou à onda ${waveN}. Recorde: ${load('recorde') || waveN}.`; panel('fim'); } }, 1500); };
+
+function panel(id) {
+  G.paused = !!id && id !== 'inicio'; for (const p of ['inicio', 'pausa', 'fim']) $(p).hidden = p !== id;
+  stage.classList.toggle('jogando', !id); if (id) clearInput(); windSound(0, false);
+}
+function start(mode, from = 0) {
+  startAudio(); clearAll(); P.reset(); clearInput(); hud = {}; G.ev = {}; G.combo = G.slow = G.stop = G.shake = 0; G.mode = mode; for (const r of rings) r.cd = 0;
+  cam.yaw = 0; cam.pitch = .18; cam.look.copy(P.c); I.lookT = -9; spawnT = 0; lesson = from; waveN = from; waveT = 2.5;
+  $('licao').hidden = true; $('onda').textContent = mode === 'treino' ? 'Treino' : ''; if (mode === 'treino') showLesson(); panel(null); resize();
+}
+function menu() { clearAll(); P.reset(); P.p.set(0, 9, -8); P.mode = 'hover'; P.yaw = .25; G.mode = 'menu'; panel('inicio'); $('rec').textContent = load('recorde') ? `Recorde: onda ${load('recorde')}` : ''; resize(); }
+async function full() {
+  if (!matchMedia('(pointer:coarse)').matches) return;
+  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { /* o giro por CSS cobre este caso */ }
+  resize();
+}
+const OPTS = [['asas', 'Voar com asas (desligado: magia)'], ['inverter', 'Inverter subir e descer no voo'], ['girar', 'Jogar deitado (paisagem)'], ['som', 'Som'], ['calma', 'Menos tremor e efeitos de câmera']];
+$('opcoes').innerHTML = OPTS.map(([k, t]) => `<label><span>${t}</span><input type="checkbox" id="o-${k}"></label>`).join('');
+for (const [k] of OPTS) { const e = $('o-' + k); e.checked = G.opt[k]; e.onchange = () => { G.opt[k] = e.checked; save('opt', G.opt); if (k === 'girar') resize(); }; }
+$('treinar').onclick = () => { start('treino'); full(); }; $('lutar').onclick = () => { start('combate'); full(); };
+// pointerdown: com outro dedo na tela o navegador não gera clique
+$('pausar').onpointerdown = e => { e.preventDefault(); panel('pausa'); }; $('pausar').onclick = () => { if (!G.paused) panel('pausa'); }; $('voltar').onclick = () => { startAudio(); panel(null); };
+$('irTreino').onclick = () => start('treino'); $('irCombate').onclick = $('denovo').onclick = () => start('combate'); $('sair').onclick = $('sair2').onclick = menu;
+$('pular').onpointerdown = () => { lesson++; showLesson(); }; $('pular').onkeydown = e => { if (e.code === 'Enter') { lesson++; showLesson(); } };
+document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode !== 'menu' && !P.dead) panel('pausa'); });
+
+// ---------- laço ----------
+G.step = real => {
+  if (G.paused) return;
+  let dtE = real, dtP = real; G.shake = Math.max(0, G.shake - real * 1.8);
+  if (G.stop > 0) { G.stop -= real; dtE = dtP = real * .06; } else if (G.slow > 0) { G.slow -= real; dtE = real * .25; dtP = real * .75; }
+  stage.classList.toggle('lento', G.slow > 0 && !P.dead); G.time += dtP;
+  P.update(dtP); for (const e of [...G.enemies]) if (e.alive) e.update(dtE); G.enemies = G.enemies.filter(e => e.alive); updateShots(dtE);
+  if (G.mode === 'treino') training(real); if (G.mode === 'combate') waves(real);
+  updateFx(dtP); updateCamera(real); updateWorld(real); if (G.mode !== 'menu') { camera.updateMatrixWorld(); updateHud(real); }
+  windSound(P.v.length(), P.air && G.mode !== 'menu');
+};
+G.render = () => renderer.render(scene, camera);
+// Reduz a resolução e depois as sombras se o aparelho não segurar o ritmo.
+let last = 0, acc = 0, cnt = 0;
+function loop(now) {
+  if (G.manual) return; requestAnimationFrame(loop);
+  const gap = Math.max(0, (now - last) / 1000); last = now; acc += Math.min(.2, gap);
+  if (++cnt === 90) { const fps = cnt / acc; cnt = acc = 0; if (fps < 42 && res > .8) { res = Math.max(.8, res * .82); resize(); } else if (fps < 34 && G.sun.castShadow) G.sun.castShadow = false; }
+  G.step(Math.min(.05, gap)); G.render();
+}
+window.jogo = Object.assign(G, { start, input: I });
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ modo: G.mode, n: G.mode === 'treino' ? lesson : Math.max(0, waveN - 1) }));
+const boot = d => { menu(); if (d?.modo && d.modo !== 'menu') { start(d.modo, d.n | 0); panel('pausa'); } $('carrega').remove(); requestAnimationFrame(loop); };
+if (hot?.ready) hot.ready(boot); else boot(hot?.data);
