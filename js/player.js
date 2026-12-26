@@ -100,7 +100,7 @@ export class Player {
       else if (b === 'especial') { if (this.foco >= 100 && (!busy || this.act.k === 'golpe')) this.start({ k: 'vendaval', dur: 1.3, tick: 0 }); }
       else if (b === 'asa') {
         this.asaT = 0; this.flare = false;
-        if (this.mode === 'fall' && !busy) { this.setMode('hover'); this.v.y = Math.max(this.v.y, 6); this.beat(); }
+        if (this.mode === 'fall' && !busy) { this.setMode('hover'); this.v.y = Math.max(this.v.y, 6); this.flap = 1; snd('asa'); }
         else if (this.mode === 'hover' && !busy) { this.freia = null; this.batida(); }
         else if (this.mode === 'fly' && !busy) this.impulsoAsa();
       } else if (b === 'voo' && !busy) {
@@ -117,10 +117,12 @@ export class Player {
   // Mirando para cima a batida vira altura, mirando para a frente vira velocidade.
   get mira() { return clamp(Math.max(this.pitch, this.lock ? 0 : (G.opt.inverter ? -1 : 1) * I.sy * .7) / .6, 0, 1); }
   impulso() { const m = this.mira, f = this.ritmo; this.speed = Math.min(this.max, this.speed + lerp(7, 2, m) * f); this.lift = Math.min(12, this.lift + lerp(5.5, 9.5, m) * f); emit(m > .5 ? 'sobe' : 'acelera'); }
-  impulsoAsa() {
+  // Anel e vibração são só do impulso, e só na primeira batida quando ele vem emendado.
+  impulsoAsa(emenda) {
     if (!this.spend(Math.round(lerp(6, CUSTO, this.mira)))) return;
     const alto = this.mira > .35; this.impulso(); emit('bate'); this.stall = this.queda = 0;
-    if (alto) { this.bate = { t: 0 }; snd('asa'); } else this.beat();
+    if (alto) { this.bate = { t: 0 }; snd('asa'); } else { this.flap = 1; snd('asa'); }
+    if (!emenda) { buzz(12); wave(this.c, '#ffe08a', 2, .35, this.h.root.quaternion); }
     burst(V().copy(this.c).addScaledVector(this.v, -.06), '#e9fff8', 9, 5, .09, .4, 0);
   }
   // Segurar o botão para subir emenda uma batida na outra, até cansar. Cansada, ela plana até recuperar um terço do fôlego.
@@ -130,7 +132,7 @@ export class Player {
     if ((this.espera -= dt) > 0) return;
     if (this.fol < CUSTO && !this.cansada) { this.cansada = true; G.toast('Sem fôlego', 'ruim'); }
     if (this.cansada && this.fol < this.folMax * .33) return;
-    this.cansada = false; if (this.mode === 'hover') this.batida(); else this.impulsoAsa();
+    this.cansada = false; if (this.mode === 'hover') this.batida(); else this.impulsoAsa(true);
   }
   // Uma batida pairando ou planando. Tocar de novo no meio dela já deixa a próxima pedida.
   batida() {
@@ -292,7 +294,7 @@ export class Player {
     this.lockT -= dt; if (G.opt.trava && !G.opt.olhos && G.mode === 'combate' && !this.lock && !this.solta && !this.dead && this.lockT <= 0) { this.lock = this.pickLock(34, .35); this.lockAuto = true; this.lockT = .3; }
     if (this.buf > 0 && !this.dead) { this.attack(); this.buf -= dt; }
 
-    if (this.bate) { const b = this.bate, t0 = b.t; b.t += dt; if (t0 <= ARMAR && b.t > ARMAR && b.sobe) { snd('asa'); buzz(10); wave(V(this.c.x, this.c.y - .6, this.c.z), '#ffffff', 2, .3); } if (b.t > ARMAR + PUXAR) { this.bate = null; this.espera = .17; if (this.pede && this.mode === 'hover' && !this.act) this.batida(); this.pede = false; } }
+    if (this.bate) { const b = this.bate, t0 = b.t; b.t += dt; if (t0 <= ARMAR && b.t > ARMAR && b.sobe) { snd('asa'); } if (b.t > ARMAR + PUXAR) { this.bate = null; this.espera = .17; if (this.pede && this.mode === 'hover' && !this.act) this.batida(); this.pede = false; } }
     if (held && drag <= .4 && !I.held.descer && !this.act && !this.dead) this.segurando(dt); else if (!held) this.cansada = false;
     const a = this.act;
     if (a) {
