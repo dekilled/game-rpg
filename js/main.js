@@ -182,6 +182,7 @@ const LESSONS = [
   ['anda', 'Ande', 'Arraste o dedo no lado esquerdo da tela. No lado direito, arraste para girar a câmera.'],
   ['decola', 'Decole', 'Segure o botão SALTAR até ela subir para o céu.'],
   ['voo', 'Voe rápido', 'Toque em VOAR. O direcional passa a inclinar, subir e mergulhar.'],
+  ['bate', 'Bata as asas', 'Em movimento ela plana e perde altura. Cada toque em SUBIR ou IMPULSO é uma batida: gasta fôlego e recupera altura. Planar descansa.', 4],
   ['pousa', 'Pouse em pé', 'Segure DESCER até ela tocar o chão. Funciona voando ou pairando.'],
   ['anel', 'Passe por 3 anéis de vento', 'Decole e voe de novo. IMPULSO mirando para cima dá altura, mirando para a frente dá velocidade.', 3],
   ['olhos', 'Visão de pássaro', 'Toque no olho, ao lado da pausa, e passe por um anel vendo pelos olhos dela. Toque de novo para voltar.'],
