@@ -11,6 +11,8 @@ const UP = V(0, 1, 0), PI2 = Math.PI * 2;
 const GROUND = [{ s: 'dir', hit: .15, end: .38, d: 9 }, { s: 'esq', hit: .14, end: .36, d: 10 }, { s: 'cima', hit: .24, end: .58, d: 18, kb: 12 }];
 const AIR = [{ s: 'dir', hit: .13, end: .34, d: 8 }, { s: 'esq', hit: .13, end: .32, d: 8 }, { s: 'dir', hit: .2, end: .44, d: 12, giro: true }, { s: 'cima', hit: .24, end: .56, d: 16, spike: true }];
 const COST = { rola: 12, tonneau: 14, looping: 24, reversao: 20, mortal: 14, surto: 14 };
+// Freada: tempo para jogar as pernas à frente e duração de cada batida contra o vento.
+const ARMA = .12, BATE = .3;
 const VEL = { calma: .8, media: 1, rapida: 1.35 };
 // Batida de asa: desce rápido e com força (1 a -1), sobe mais devagar.
 const DOWN = .36;
@@ -34,7 +36,7 @@ export class Player {
   }
   reset() {
     this.p.set(0, floorAt(0, -8), -8); this.v.set(0, 0, 0);
-    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0 });
+    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0, freia: null, mola: 0, leanV: 0 });
     this.c.copy(this.p).y += 1;
   }
   get voo() { return G.mode === 'treino' ? 10 : G.voo; }
@@ -60,7 +62,7 @@ export class Player {
     return best;
   }
   setMode(m) {
-    this.flare = false; if (m === this.mode) return;
+    this.flare = false; this.freia = null; if (m === this.mode) return;
     this.stall = this.queda = this.turn = this.aviso = this.lift = this.treme = 0;
     if (m === 'fly') {
       const l = this.v.length(); this.speed = clamp(l, 11, 22);
@@ -92,7 +94,7 @@ export class Player {
         if (this.mode === 'fall' && !busy) { this.setMode('hover'); this.v.y = Math.max(this.v.y, 6); this.beat(); }
         else if (this.mode === 'fly' && !busy && this.fol > 6) { this.fol -= 6; this.folWait = .4; this.impulso(); this.stall = this.queda = 0; this.beat(); burst(V().copy(this.c).addScaledVector(this.v, -.06), '#e9fff8', 9, 5, .09, .4, 0); }
       } else if (b === 'voo' && !busy) {
-        if (this.mode === 'fly') { this.setMode('hover'); this.v.multiplyScalar(.45); this.beat(); }
+        if (this.mode === 'fly') this.freada();
         else if (this.mode === 'ground') {
           if (this.spend(10)) { this.v.copy(fwd(this.yaw)).multiplyScalar(12).y = 9; this.p.y += .6; this.setMode('fly'); emit('decola'); this.beat(true); }
         } else {
@@ -121,7 +123,7 @@ export class Player {
     for (const e of G.enemies) if (e.alive && e !== this.lock && e.c.distanceTo(this.c) < 70) { let a = ang(e) - now; if (a <= 0) a += PI2; if (a < b) { b = a; best = e; } }
     if (best) { this.lock = best; this.solta = false; }
   }
-  start(a) { this.act = { t: 0, ...a }; this.spinX = this.spinY = this.spinZ = 0; return this.act; }
+  start(a) { if (this.freia) { this.freia = null; this.v.multiplyScalar(.5); } this.act = { t: 0, ...a }; this.spinX = this.spinY = this.spinZ = 0; return this.act; }
 
   // Esquiva: toque usa o direcional, deslizar escolhe a manobra.
   dodge(dir) {
@@ -241,7 +243,7 @@ export class Player {
 
   land(hard) {
     if (this.mode === 'hover' && !this.dead) { emit('pousa'); snd('passo'); }
-    this.mode = 'ground'; this.pitch = 0; this.flare = false;
+    this.mode = 'ground'; this.pitch = 0; this.flare = false; this.freia = null;
     burst(V(this.p.x, this.p.y + .1, this.p.z), '#e9dcc0', hard ? 14 : 6, hard ? 6 : 3, .12, .5, 3);
     if (hard && !this.act) this.start({ k: 'pouso', dur: .28 });
   }
@@ -306,7 +308,8 @@ export class Player {
     } else if (this.mode === 'fall') {
       const w = this.stickDir().multiplyScalar(this.dead ? 0 : 8); this.v.x = damp(this.v.x, w.x, 3, dt); this.v.z = damp(this.v.z, w.z, 3, dt); this.v.y = Math.max(-32, this.v.y - 24 * dt);
       if (st > .1 && !this.dead) this.yaw = dampAng(this.yaw, yawOf(w), 8, dt);
-    } else if (this.mode === 'hover') {
+    } else if (this.mode === 'hover' && this.freia) this.freando(dt, held);
+    else if (this.mode === 'hover') {
       const w = this.stickDir().multiplyScalar(this.flare ? 5 : 9 * (g ? .45 : this.preso ? .75 : 1)), down = I.held.descer || (held && drag > .4);
       const up = down || this.flare ? (this.alt < 3.5 || this.flare ? -4.5 : -10) : held && this.fol > 0 && this.p.y < this.teto ? 8.5 : 0;
       if (up > 0) { this.fol = Math.max(0, this.fol - 7 * dt); this.folWait = .5; if (!this.fol) G.toast('Sem fôlego', 'ruim'); }
@@ -314,6 +317,27 @@ export class Player {
       if (this.lock) this.yaw = dampAng(this.yaw, this.faceTo(this.lock), 9, dt); else if (st > .1) this.yaw = dampAng(this.yaw, yawOf(w), 7, dt);
       this.speed = this.v.length();
     } else this.fly(dt, st, held, g);
+  }
+
+  // Pairar em velocidade: as pernas passam à frente e ela bate as asas contra o vento até parar.
+  // Quanto mais rápido vinha, mais batidas. Atacar, esquivar ou voar interrompe.
+  freada() {
+    const x = this.speed / this.ritmo, forca = clamp((x - 11) / 12, 0, 1), dir = V().copy(this.v).normalize();
+    this.setMode('hover'); if (x < 9.5) { this.v.multiplyScalar(.45); this.beat(); return; }
+    this.freia = { t: 0, n: 2 + Math.round(forca * 2), forca, dir, bateu: 0 }; this.flap = 0; this.leanV = 0; snd('esquiva'); buzz(15); emit('freada');
+  }
+  freando(dt, held) {
+    const b = this.freia; b.t += dt; const u = (b.t - ARMA) / BATE, q = u - Math.floor(u), pulso = u > 0 && q < DOWN ? Math.sin(q / DOWN * Math.PI) : 0;
+    if (u > b.bateu) {
+      b.bateu++; const g = lerp(.5, 1, b.forca) * (1 - (b.bateu - 1) / (b.n + 1)), frente = V().copy(this.c).addScaledVector(b.dir, 1.1);
+      snd('asa'); buzz(12); wave(frente, '#ffffff', 1.1 + 1.1 * g, .28, this.h.root.quaternion); burst(frente, '#e9fff8', Math.round(4 + 8 * g), 4 + 4 * g, .08, .4, 0); G.shake = Math.max(G.shake, .16 * g);
+    }
+    // Cada batida tira um tanto da velocidade; no fim ela ainda recua um pouquinho.
+    const k = 1 - Math.exp(-dt * (1 + 8 * pulso)), alvo = V().copy(b.dir).setY(0).multiplyScalar(-1.6).addScaledVector(this.stickDir(), 2);
+    this.v.x += (alvo.x - this.v.x) * k; this.v.z += (alvo.z - this.v.z) * k;
+    const y = I.held.descer ? -6 : held && this.fol > 0 && this.p.y < this.teto ? 6 : (pulso * 9 - 1.2) * lerp(.5, 1, b.forca); this.v.y = damp(this.v.y, y, 6, dt);
+    this.speed = this.v.length(); this.mola = .7;
+    if (u >= b.n) this.freia = null;
   }
 
   // Pouso em pé: abre as asas, joga as pernas para a frente e desce devagar.
@@ -509,6 +533,12 @@ export class Player {
         if (cai) { const q = 1 - Math.min(1, this.amp * 1.4); wy = lerp(wy, .25, q); wz = lerp(wz, .62, q); wf = lerp(wf, -.3, q); tip = lerp(tip, .15, q); asym = clamp(this.v.dot(right(this.yaw)) / 9, -1, 1) * q; }
         pose.legL[0] += clamp(go, 0, 9) * .06; pose.legR[0] += clamp(go, 0, 9) * .04; pose.head = [-.05 - lean * .55, 0, 0];
         if (this.flare || (I.held.descer && this.alt < 3.5)) { pose = POSES.pousa(); lean = -.38 + s * .06; wy = -.1 - s * .5; }
+        if (this.freia) { // pernas lá na frente, tronco para trás e asas em concha empurrando o vento
+          const b = this.freia, u = (b.t - ARMA) / BATE, g = lerp(.65, 1, b.forca) * lerp(1, .55, clamp(u / b.n, 0, 1)), arma = Math.sin(clamp(b.t / ARMA, 0, 1) * Math.PI / 2);
+          s = u < 0 ? arma : stroke(u); lag = u < 0 ? arma : stroke(Math.max(0, u - .12)); rise = u > 0 && u % 1 > DOWN ? Math.sin((u % 1 - DOWN) / (1 - DOWN) * Math.PI) : 0;
+          pose = POSES.freia(g, s); k = 17; lean = -.8 * g + s * .24 * g; this.bob = -s * .16 * g; this.wp = .5; this.amp = 1;
+          wy = -.05 + s * 1.05; wz = .22 + rise * .45; wf = .04 - rise * 1.1; tip = lag * .7; asym = 0;
+        }
       } else {
         const fast = clamp((this.speed - 16) / 16, 0, 1), dive = clamp(-this.pitch, 0, 1), glide = 1 - Math.min(1, this.amp), r = this.roll;
         lean = 1.42 + s * .13; pose = POSES.fly(t, fast);
@@ -547,7 +577,10 @@ export class Player {
     if (this.dead) { pose = POSES.hurt(); lean = m === 'ground' ? -1.45 : -.6; if (m === 'ground') low = -.8; }
     if (a?.nome !== 'rola') this.drop = damp(this.drop, low, 16, dt);
     this.girou = this.yaw; if (m !== 'fly') { this.pitch = damp(this.pitch, 0, 8, dt); if (m !== 'ground') this.roll = damp(this.roll, m === 'hover' ? clamp(this.v.dot(right(this.yaw)) * .075, -.65, .65) : 0, 7, dt); }
-    this.leanX = damp(this.leanX, lean, 9, dt);
+    // Na freada o corpo balança como mola: passa do ponto, volta e assenta.
+    this.mola = Math.max(0, this.mola - dt);
+    if (this.mola > 0 && m === 'hover' && !a) { this.leanV += ((lean - this.leanX) * 190 - this.leanV * 13) * dt; this.leanX += this.leanV * dt; }
+    else { this.leanX = damp(this.leanX, lean, 9, dt); this.leanV = 0; }
     h.pose(pose, k, dt); this.asym = damp(this.asym, asym, 7, dt); h.setWing(wy, wz, wf, wk, dt, tip, this.asym); h.flow(this.v.length(), m !== 'ground', this.leanX, dt);
     h.lean.rotation.x = this.leanX; h.root.position.copy(this.c).y += this.drop + this.bob;
     h.root.rotation.set(-this.pitch + this.spinX, this.yaw + this.spinY, this.roll + this.spinZ);

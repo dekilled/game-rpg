@@ -131,6 +131,7 @@ const LESSONS = [
   ['voo', 'Voe rápido', 'Toque em VOAR. O direcional passa a inclinar, subir e mergulhar.'],
   ['pousa', 'Pouse em pé', 'Segure DESCER até ela tocar o chão. Funciona voando ou pairando.'],
   ['anel', 'Passe por 3 anéis de vento', 'Decole e voe de novo. IMPULSO mirando para cima dá altura, mirando para a frente dá velocidade.', 3],
+  ['freada', 'Freada no ar', 'Voando com velocidade, toque em PAIRAR. Ela joga as pernas à frente e freia batendo as asas.'],
   ['tonneau_ok', 'Tonneau limpo', 'Voando, deslize ESQUIVA para um lado e segure o direcional para o mesmo lado até terminar.'],
   ['looping_ok', 'Looping limpo', 'Voando com velocidade, deslize ESQUIVA para cima e segure o direcional para cima até completar.'],
   ['reversao_ok', 'Reversão limpa', 'Voando, deslize ESQUIVA para baixo e segure o direcional para baixo. Ela volta na direção contrária.'],
