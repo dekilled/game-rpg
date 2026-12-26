@@ -24,5 +24,5 @@ Armas e interações não dependem da elfa. Um personagem novo precisa das mesma
 
 - `js/corpo.js`: mãos que alcançam um ponto e agachar com os pés plantados. Mede o próprio esqueleto.
 - `js/armas.js`: sacar, guardar, empunhar com uma ou duas mãos, puxar a corda do arco.
-- `js/objetos.js`: baú, itens e porta. O ator precisa ter `p`, `v`, `yaw`, `corpo`, `ars` e `ganha(item)`.
+- `js/objetos.js`: baú, itens e porta. O ator precisa ter `p`, `v`, `yaw`, `corpo`, `ars` e `ganha(item)`. O item pego fica em `carrega`; dá para colocar em móveis ou no chão, ou usar (`usaItem`). A porta abre e fecha.
 - `makeHero(scene, { altura })`: altura em metros.

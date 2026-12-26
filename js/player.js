@@ -7,7 +7,7 @@ import { burst, wave, snd, buzz, Trail } from './fx.js';
 import { shoot, blowShots } from './enemies.js';
 import { Corpo, olhaPara } from './corpo.js';
 import { Arsenal, CONJUNTOS } from './armas.js';
-import { perto, comeca, age, poseUso } from './objetos.js';
+import { perto, comeca, age, poseUso, usaItem } from './objetos.js';
 
 const UP = V(0, 1, 0), PI2 = Math.PI * 2;
 // s: desenho do corte, hit: momento do dano, end: fim do golpe, d: dano
@@ -53,7 +53,7 @@ export class Player {
   }
   reset() {
     this.p.set(0, floorAt(0, -8), -8); this.v.set(0, 0, 0);
-    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0, freia: null, rente: 0, bate: null, espera: 0, cansada: false, fase: 0, pede: false, sobe: 0, desce: 0, mola: 0, leanV: 0, tv: 1, semVoo: false, embala: 0, embalo: 0, tropeco: 0, corda: null, alvoUso: null, sel0: 0, flareV: 0, flareT: 0, trilho: null });
+    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0, freia: null, rente: 0, bate: null, espera: 0, cansada: false, fase: 0, pede: false, sobe: 0, desce: 0, mola: 0, leanV: 0, tv: 1, semVoo: false, embala: 0, embalo: 0, tropeco: 0, corda: null, carrega: null, bate0: 0, vis: { L: 0, R: 0 }, alvoUso: null, sel0: 0, flareV: 0, flareT: 0, trilho: null });
     this.ars.equipa(clamp(G.opt.arma | 0, 0, CONJUNTOS.length - 1), true); this.c.copy(this.p).y += 1;
   }
   get voo() { return G.mode === 'treino' ? 10 : G.voo; }
@@ -102,7 +102,7 @@ export class Player {
       if (k === 'swipe') { if (b === 'arma') { if (!busy || this.act.k !== 'interage') this.trocaArma(x === 'esq' || x === 'baixo' ? -1 : 1); } else if (b === 'esquiva') this.dodge(x); else if (b === 'alvo') { if (x === 'dir' || x === 'esq') this.switchLock(x === 'dir' ? 1 : -1); } else if (b === 'guarda' && x === 'cima') { this.guard = 0; if (!busy) this.agarra(); } }
       else if (k === 'up') {
         if (b === 'guarda') this.guard = 0;
-        if (b === 'arma' && !x && !busy && !this.corda) { this.ars.alterna(); emit('embainha'); }
+        if (b === 'arma' && !x && !busy && !this.corda) { if (this.carrega && !this.ars.naMao && (this.ars.conj.itens.length > 1 || this.ars.conj.id !== 'espada' || this.carrega.lado === 'R')) G.toast('Use ou coloque o objeto antes'); else { this.ars.alterna(); emit('embainha'); } }
         if ((b === 'flecha' || b === 'ataque') && this.corda) this.corda.solto = true;
         if (b === 'esquiva' && !x) this.dodge(null);
         if (b === 'alvo' && !x) this.toggleLock();
@@ -221,9 +221,10 @@ export class Player {
   // ---------- armas e objetos ----------
   get arqueira() { return this.ars.conj.id === 'arco'; }
   trocaArma(n) {
+    if (this.carrega) return G.toast('Use ou coloque o objeto antes');
     const m = CONJUNTOS.length; this.corda = null; this.carga = 0; this.ars.muda((this.ars.sel + n + m) % m, true); G.opt.arma = this.ars.sel; G.guardaOpt?.(); G.toast(this.ars.conj.nome); emit('troca');
   }
-  puxa() { if (this.corda || this.act || this.preso || this.shootT) return; if (!this.ars.naMao && !this.ars.ocupado) this.ars.alterna(); this.guard = 0; this.corda = { t: 0, solto: false }; snd('guarda'); }
+  puxa() { if (this.carrega) return G.toast('Use ou coloque o objeto antes'); if (this.corda || this.act || this.preso || this.shootT) return; if (!this.ars.naMao && !this.ars.ocupado) this.ars.alterna(); this.guard = 0; this.corda = { t: 0, solto: false }; snd('guarda'); }
   // Direção do tiro de arco: o alvo travado ou à frente. Em primeira pessoa, para onde ela olha.
   mira3() { const t = this.target(70); return t ? V().copy(t.c).sub(this.c).normalize() : G.fp ? fwd(G.cam.yaw, -G.cam.pitch) : fwd(this.yaw, this.mode === 'fly' ? this.pitch : 0); }
   // Corda: pega a flecha, encaixa e puxa enquanto o botão está preso. Soltou cedo, ela completa um tiro curto.
@@ -258,6 +259,7 @@ export class Player {
     const a = this.act, cancela = a?.perfeita && a.t > .16 && !['looping', 'reversao'].includes(a.nome);
     if (a && !cancela && !(a.k === 'golpe' && a.t > a.m.hit + .05) && !(a.k === 'estocada' && a.t > .26) && a.k !== 'pouso') return;
     if (this.preso) { this.buf = this.guard = this.carga = 0; return this.start({ k: 'arremesso', dur: .36 }); }
+    if (this.carrega) { this.buf = 0; this.carrega.usa ??= 0; return; }
     if (this.arqueira) { this.buf = 0; if (a?.k === 'pouso') this.act = null; this.puxa(); if (this.corda && !this.atkHeld) this.corda.solto = true; return; }
     if (this.ars.ocupado || !this.ars.naMao) { if (!this.ars.ocupado) this.ars.alterna(); this.buf = .28; return; } // de mãos vazias, atacar já saca a arma
     this.buf = 0; this.guard = 0; this.carga = 0;
@@ -655,8 +657,22 @@ export class Player {
     if (this.guard > 0 && this.ars.tem('escudo') && !a) { // escudo à frente, de face para o perigo
       const f = fwd(this.yaw, this.mode === 'fly' ? this.pitch : 0); this.corpo.pede('L', V(this.c.x, this.c.y + (G.fp ? -.08 : .2), this.c.z).addScaledVector(f, G.fp ? .5 : .42).addScaledVector(right(this.yaw), G.fp ? -.24 : -.06), { k: 26, q: olhaPara(V().copy(right(this.yaw)), UP), polo: V(1, -.8, 0) });
     }
+    if (!a || a.k === 'pouso') usaItem(this, dt);
     this.ars.atualiza(dt, { luta, deitada: ocupa || this.dead || !!this.preso || (this.mode === 'fly' && !luta) || (a?.k === 'interage'), puxa: c && this.ars.naMao && !this.ars.ocupado ? clamp(c.t / .85, 0, 1) : null, mira: c?.d || (this.folga > 0 && !a ? this.miraF : null) });
-    this.corpo.aplica(dt);
+    if (G.fp && this.mode === 'fly' && !c && (this.carga > .12 || this.shootT > .06)) this.corpo.pede('L', V().copy(this.c).addScaledVector(fwd(this.yaw, this.pitch), 1.05).addScaledVector(right(this.yaw), -.2).add(V(0, -.02, 0)), { k: 20 }); // magia em voo: a mão entra na vista
+    this.escondeMaos(dt); this.corpo.aplica(dt);
+  }
+  // Em primeira pessoa as mãos ficam fora da vista e só sobem quando têm o que fazer.
+  escondeMaos(dt) {
+    const a = this.act, s = this.ars, J = this.h.J, voa = this.mode === 'fly', perigo = G.enemies.some(e => e.alive && !e.d.treino && e.c.distanceTo(this.c) < 16);
+    if (a && ['golpe', 'estocada', 'lanca', 'contra', 'mergulho', 'rasante', 'vendaval'].includes(a.k) || this.guard > 0 || this.corda || (s.ocupado && s.naMao)) this.bate0 = 6; else this.bate0 -= dt;
+    const luta = this.bate0 > 0 || (perigo && !voa), magia = this.preso || (this.carga > .12 && !this.corda) || this.shootT > .06 || ['rajada', 'agarra', 'arremesso', 'vendaval'].includes(a?.k), troca = [...(s.passo?.itens || []), ...s.fila.flatMap(f => f.itens)];
+    for (const l of ['L', 'R']) {
+      const quer = !G.fp || !!magia || this.carrega?.lado === l || (a?.k === 'interage' && a.a.fase !== 'chega' && a.a.maos.includes(l)) || (luta && !s.livre(l)) || !!this.corda || troca.some(i => s.itens[i].m.mao === l || s.itens[i].m.duas);
+      this.vis[l] = G.fp ? damp(this.vis[l], quer ? 1 : 0, quer ? 13 : 6, dt) : 1; const v = this.vis[l], arm = J['arm' + l];
+      arm.visible = v > .04; if (G.fp && voa) arm.position.set(l === 'R' ? -.34 : .34, .52, .3); else arm.position.set(l === 'R' ? -.185 : .185, .29, 0);
+      arm.position.y -= (1 - v) * .6; // recolhe para baixo da vista
+    }
   }
 
   animate(dt, held) {

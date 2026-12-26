@@ -5,7 +5,7 @@ import { buildWorld, updateWorld, floorAt, ground, blocked, rings } from './worl
 import { initFx, updateFx, startAudio, windSound, snd } from './fx.js';
 import { CONJUNTOS } from './armas.js';
 import { Player, ABRE, folAt, tetoAt, maxAt, tempoAt } from './player.js';
-import { montaObjetos, zeraObjetos, atualizaObjetos } from './objetos.js';
+import { montaObjetos, zeraObjetos, atualizaObjetos, olhar } from './objetos.js';
 import { Enemy, updateShots, clearAll } from './enemies.js';
 
 const $ = id => document.getElementById(id);
@@ -57,8 +57,12 @@ function cameraOlhos(dt, entrou) {
   if (olho.gira && !gira) { cam.yaw = P.yaw; cam.pitch = -P.pitch; } // a manobra terminou: a vista continua de onde parou
   olho.gira = gira;
   cam.yaw -= I.lookX * sens; cam.pitch = clamp(cam.pitch + I.lookY * sens * .8, -1.35, 1.35); I.lookX = I.lookY = 0;
-  const livre = G.time - I.lookT > (fly ? .7 : 1.6), t = P.lock;
-  if (t && livre) {
+  const livre = G.time - I.lookT > (fly ? .7 : 1.6), t = P.lock, uso = P.act?.k === 'interage' && P.act.a;
+  if (uso) { // a vista acompanha as mãos e depois volta à altura de antes
+    olho.antes ??= cam.pitch; const o = olhar(P, uso); cam.yaw = dampAng(cam.yaw, o ? yawOf(V().copy(o).sub(P.c)) : P.yaw, 7, dt);
+    if (o) { const d = V().copy(o).sub(camera.position); cam.pitch = damp(cam.pitch, clamp(Math.atan2(-d.y, Math.max(.12, Math.hypot(d.x, d.z))) - .06, -.2, 1.3), 7, dt); }
+  } else if (olho.antes != null) { cam.pitch = damp(cam.pitch, olho.antes, 6, dt); if (G.time - I.lookT < .1 || Math.abs(cam.pitch - olho.antes) < .02) olho.antes = null; }
+  else if (t && livre) {
     const d = V().copy(t.c).sub(camera.position);
     if (d.length() > 1.5) { cam.yaw += clamp(angDiff(cam.yaw, yawOf(d)) * (1 - Math.exp(-5 * dt)), -2.6 * dt, 2.6 * dt); cam.pitch = damp(cam.pitch, clamp(-Math.atan2(d.y, Math.hypot(d.x, d.z)), -1.1, 1.1), 5, dt); }
   } else if (fly && livre) { cam.yaw = dampAng(cam.yaw, P.yaw, 9, dt); cam.pitch = damp(cam.pitch, .04 - P.pitch * .9, 8, dt); }
@@ -141,7 +145,7 @@ function updateHud(dt) {
   set('tv', Math.round(P.tv * 50), v => $('bVoo').style.setProperty('--t', v * 2 + '%')); set('tvc', P.tv < 1 || P.mode === 'fly', v => $('bVoo').classList.toggle('tempo', v)); set('tvf', P.semVoo || (P.mode === 'fly' && P.tv * tempoAt(P.nivel) <= 4), v => $('bVoo').classList.toggle('fim', v));
   set('estol', P.mode === 'fly' ? P.aviso : 0, v => { $('estol').className = 'hud' + (v ? ' on' : '') + (v === 1 ? ' leve' : ''); $('bAsa').classList.toggle('pulsa', v > 0); if (v) $('estolT').textContent = ['', 'Subindo sem força', 'Vai perder sustentação!', 'Caindo: ganhando velocidade'][v]; });
   if (P.aviso) $('estolB').style.transform = `scaleX(${P.aviso === 3 ? 0 : P.aviso === 1 ? 1 : 1 - P.stall})`;
-  set('atk', P.preso ? 'Arremessar' : P.arqueira ? 'Puxar' : P.contra > 0 ? 'Contra!' : 'Atacar', v => { $('lAtaque').textContent = v; $('bAtaque').classList.toggle('pulsa', v === 'Arremessar' || v === 'Contra!'); });
+  set('atk', P.preso ? 'Arremessar' : P.carrega ? 'Usar' : P.arqueira ? 'Puxar' : P.contra > 0 ? 'Contra!' : 'Atacar', v => { $('lAtaque').textContent = v; $('bAtaque').classList.toggle('pulsa', v === 'Arremessar' || v === 'Contra!'); });
   set('uso', P.alvoUso?.acao || '', v => { $('bAcao').classList.toggle('some', !v); if (v) $('lAcao').textContent = v; });
   set('arma', P.ars.sel, v => { $('icArma').setAttribute('d', ICONES[v]); $('lArma').textContent = CONJUNTOS[v].curto || CONJUNTOS[v].nome; }); set('naMao', P.ars.naMao, v => $('bArma').classList.toggle('vazia', !v));
   set('carga', P.carga > .55 ? 2 : P.carga > .12 ? 1 : 0, v => $('bFlecha').classList.toggle('pulsa', v === 2));
@@ -218,10 +222,13 @@ const LESSONS = [
   ['racha', 'Machado de duas mãos', 'Deslize o botão da arma até o machado e ataque 3 vezes seguidas. O último golpe racha o chão.'],
   ['arco_forte', 'Puxe a corda do arco', 'Deslize até o arco. Segure PUXAR para esticar a corda, até o botão pulsar, e solte.'],
   ['pega_mesa', 'Pegue algo na mesa', 'Siga até a mesa, à direita de onde ela começa. Chegando perto, aparece o botão PEGAR.'],
+  ['coloca', 'Coloque em outro lugar', 'Com algo na mão, o botão vira COLOCAR. Leve até a mesa, a pedra baixa ou qualquer ponto do chão.'],
   ['pega_baixo', 'Pegue algo na pedra baixa', 'O cristal está na pedra baixa, depois da mesa. Ela se abaixa só o necessário.'],
+  ['usa_item', 'Use o que está na mão', 'Com algo na mão, ATACAR vira USAR. Poção dá vida, fruta dá fôlego e cristal dá foco.'],
   ['pega_chao', 'Pegue algo no chão', 'A fruta está no pano vermelho, no chão, perto da mesa.'],
   ['porta', 'Empurre a porta', 'Vá até a casinha de pedra e toque em EMPURRAR perto da porta.'],
-  ['bau', 'Abra o baú', 'O baú está dentro da casinha. Chegue pela frente e toque em ABRIR.'],
+  ['fecha', 'Feche a porta', 'Com a porta aberta, chegue perto, olhe para ela e toque em FECHAR. Funciona por dentro e por fora.'],
+  ['bau', 'Abra o baú', 'O baú está dentro da casinha. Com as mãos livres, chegue pela frente e toque em ABRIR.'],
 ];
 const ARMAS1 = LESSONS.findIndex(l => l[0] === 'embainha');
 const SHOOTER = ['apara', 'perfeita', 'contra', 'escudo'];

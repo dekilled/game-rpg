@@ -15,7 +15,7 @@ export class Corpo {
     this.mao = {}; for (const l of ['L', 'R']) this.mao[l] = { w: 0, quer: 0, k: 14, alvo: V(), polo: V(), q: new T.Quaternion(), qw: 0, querQ: 0 };
   }
   get esc() { return this.root.scale.y; }
-  get ombro() { return this.quadril + this.J.legR.position.y * -1 + this.J.chest.position.y + this.J.armR.position.y; } // altura do ombro em pé, sem escala
+  get ombro() { return this.quadril + this.J.legR.position.y * -1 + this.J.chest.position.y + .29; } // altura do ombro em pé, sem escala
   get alcance() { return this.braco + this.ante; }
   // alvo pode ser uma função: ela é lida depois que a outra mão já chegou, para segurar algo que a outra mão carrega.
   // Pede a mão num ponto neste quadro. Sem pedido, ela volta sozinha para a pose. q: orientação da mão. polo: para onde o cotovelo aponta.
