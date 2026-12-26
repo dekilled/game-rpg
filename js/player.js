@@ -17,7 +17,14 @@ const AIR = [{ s: 'dir', hit: .13, end: .34, d: 8 }, { s: 'esq', hit: .13, end: 
 // Machado: golpes lentos, largos e pesados. O terceiro racha o chão.
 const MACHADO = [{ s: 'dir', hit: .3, end: .68, d: 22, r: 3.7, stop: .09 }, { s: 'esq', hit: .28, end: .64, d: 24, r: 3.7, stop: .09 }, { s: 'cima', hit: .42, end: .95, d: 42, r: 3.6, kb: 15, stop: .14, racha: true }];
 const MACHADO_AR = [{ s: 'dir', hit: .26, end: .58, d: 20, r: 3.6, giro: true }, { s: 'esq', hit: .24, end: .54, d: 20, r: 3.6 }, { s: 'cima', hit: .3, end: .7, d: 34, r: 3.6, spike: true }];
-const COST = { rola: 12, tonneau: 14, looping: 24, reversao: 20, mortal: 14, surto: 14 };
+// Fôlego de cada ação no nível 1. Quanto mais força ou velocidade, mais gasta. A evolução alivia até 35%.
+const ESFORCO = {
+  salto: 3, decola: 10, batida: 10, impulso: 6, rola: 11, tonneau: 14, mortal: 15, surto: 14, reversao: 20, looping: 24, rolamento: 7, freada: 14,
+  espada: [3, 3, 5, 6], machado: [8, 8, 13], estocada: 6, rasante: 5, lanca: 9, mergulho: 12, arco: [4, 11],
+  rajada: 18, agarra: [12, 22], arremesso: 5, porta: 4, bau: 3, // agarra: leve, pesado
+  bloqueio: .75, escudo: .4, // por ponto de dano segurado
+};
+const COST = ESFORCO;
 // Freada: tempo para jogar as pernas à frente e duração de cada batida contra o vento.
 const ARMA = .24, BATE = .56;
 const VEL = { calma: .8, media: 1, rapida: 1.35 };
@@ -29,7 +36,7 @@ const PUXA = .46;
 const degrau = p => { p -= Math.floor(p); return p < PUXA ? Math.cos(p / PUXA * Math.PI) : p < .86 ? -Math.cos((p - PUXA) / (.86 - PUXA) * Math.PI) : 1; };
 const encolhe = p => { p -= Math.floor(p); return smooth(PUXA - .02, PUXA + .1, p) * (1 - smooth(.8, .98, p)); };
 // Batida manual: encolhe subindo, estica no alto e puxa até embaixo. Cada toque é uma, e gasta fôlego.
-const ARMAR = .15, PUXAR = .27, CUSTO = 10;
+const ARMAR = .15, PUXAR = .27, CUSTO = ESFORCO.batida;
 const faseBatida = t => t < ARMAR ? lerp(.52, .95, t / ARMAR) : 1 + PUXA * clamp((t - ARMAR) / PUXAR, 0, 1);
 // Planeio: inclinação do voo nivelado sem bater asas. Quanto mais negativa, mais altura ela perde.
 const PLANEIO = -.065, SOLTA = 1;
@@ -40,7 +47,6 @@ export const folAt = n => Math.round(50 + 10 * (n - 1)), tetoAt = n => n >= 10 ?
 // Tempo de voo em segundos: gasta voando, recarrega planando (devagar) e no chão (rápido).
 // Mana só serve às magias e cresce com o nível de combate. O fôlego é o vigor do corpo: golpes, defesa, esquiva e voo.
 export const manaAt = n => 60 + 8 * (n - 1);
-const ESFORCO = { espada: 3, machado: 8, estocada: 5, rasante: 4, lanca: 6, mergulho: 8 };
 export const tempoAt = n => Math.round(14 + 4 * (n - 1));
 const NOME = { tonneau: 'Tonneau', looping: 'Looping', reversao: 'Reversão' }, VMIN = { looping: 11, reversao: 9 };
 const soTronco = p => Object.fromEntries(Object.entries(p).filter(([n]) => !/leg|knee|foot|pelvis/.test(n)));
@@ -69,12 +75,15 @@ export class Player {
   get manaMax() { return manaAt(G.mode === 'treino' ? 10 : G.nivel); }
   gastaMana(n) { if (this.mana < n) { G.toast('Sem mana', 'ruim'); return false; } this.mana -= n; this.manaWait = .8; return true; }
   // Golpear cansa um pouco. Sem fôlego o golpe ainda sai, só que fraco, para ninguém ficar travado.
-  esforca(n) { this.fraco = this.fol < n; if (this.fraco) G.toast('Sem fôlego: golpe fraco', 'ruim'); this.fol = Math.max(0, this.fol - n); this.folWait = Math.max(this.folWait, .45); }
+  // Quanto a ação custa de verdade para o nível dela.
+  gasto(n) { return n * lerp(1, .65, (this.nivel - 1) / 9); }
+  cansa(n) { this.fol = Math.max(0, this.fol - this.gasto(n)); this.folWait = Math.max(this.folWait, .45); }
+  esforca(n) { this.fraco = this.fol < this.gasto(n); if (this.fraco) G.toast('Sem fôlego: golpe fraco', 'ruim'); this.cansa(n); }
   get folMax() { return folAt(this.nivel); }
   // Altura máxima, com folga para quem está em cima de uma montanha.
   get teto() { return Math.max(tetoAt(this.nivel), this.p.y - this.alt + 8); }
   get air() { return this.mode !== 'ground'; }
-  spend(n) { if (this.fol < n) { G.toast('Sem fôlego', 'ruim'); return false; } this.fol -= n; this.folWait = .6; return true; }
+  spend(n) { n = this.gasto(n); if (this.fol < n) { G.toast('Sem fôlego', 'ruim'); return false; } this.fol -= n; this.folWait = .6; return true; }
   // Saindo do voo, o direcional ainda está na posição de pilotar. Ele só volta a guiar os passos quando for solto ou virar para outro lado.
   segueReto() { const l = Math.hypot(I.sx, I.sy); this.trilho = null; if (l > .25 && this.stickDir().dot(fwd(this.yaw)) < l * .6) this.trilho = [I.sx / l, I.sy / l]; }
   soltaTrilho() { const l = Math.hypot(I.sx, I.sy), r = this.trilho; if (r && (l < .25 || (I.sx * r[0] + I.sy * r[1]) / l < .7)) this.trilho = null; }
@@ -115,12 +124,12 @@ export class Player {
         if (b === 'esquiva' && !x) this.dodge(null);
         if (b === 'alvo' && !x) this.toggleLock();
         if (b === 'flecha' && !x && this.carga && !this.corda) { const c = this.carga; this.carga = 0; if (!busy && !this.preso) this.lancaMagia(c > .55); }
-        if (b === 'asa' && this.mode === 'ground' && !busy && this.asaT < .24) { this.v.y = 9.5; this.p.y += .05; this.setMode('fall'); snd('asa'); }
+        if (b === 'asa' && this.mode === 'ground' && !busy && this.asaT < .24) { this.cansa(ESFORCO.salto); this.v.y = 9.5; this.p.y += .05; this.setMode('fall'); snd('asa'); }
       } else if (b === 'ataque') this.buf = .28;
       else if (b === 'guarda') this.guard = 1e-6;
       else if (b === 'acao') { if (!busy && this.mode === 'ground' && this.alvoUso) this.interage(this.alvoUso); }
       else if (b === 'flecha') { if (!busy && !this.shootT && !this.preso && !this.corda) this.carga = 1e-6; }
-      else if (b === 'rajada') { if (!busy && !this.preso && this.spend(18)) this.start({ k: 'rajada', dur: .46 }); }
+      else if (b === 'rajada') { if (!busy && !this.preso && this.spend(ESFORCO.rajada)) this.start({ k: 'rajada', dur: .46 }); }
       else if (b === 'especial') { if (this.foco >= 100 && (!busy || this.act.k === 'golpe')) this.start({ k: 'vendaval', dur: 1.3, tick: 0 }); }
       else if (b === 'asa') {
         this.asaT = 0; this.flare = false;
@@ -132,7 +141,7 @@ export class Player {
         else if (this.mode === 'fly') this.freada();
         else if (this.semVoo || this.tv < .1) G.toast('Asas cansadas, planando o voo recarrega', 'ruim');
         else if (this.mode === 'ground') {
-          if (this.spend(10)) { this.v.copy(fwd(this.yaw)).multiplyScalar(12).y = 9; this.p.y += .6; this.setMode('fly'); emit('decola'); this.beat(true); }
+          if (this.spend(ESFORCO.decola)) { this.v.copy(fwd(this.yaw)).multiplyScalar(12).y = 9; this.p.y += .6; this.setMode('fly'); emit('decola'); this.beat(true); }
         } else {
           const s = this.stickDir(); if (s.length() > .3) this.v.copy(s).multiplyScalar(13); else if (Math.hypot(this.v.x, this.v.z) < 8) this.v.copy(fwd(this.yaw)).multiplyScalar(12).y = 2;
           this.setMode('fly'); this.beat();
@@ -151,7 +160,7 @@ export class Player {
   }
   // Anel e vibração são só do impulso, e só na primeira batida quando ele vem emendado.
   impulsoAsa(emenda) {
-    if (!this.spend(Math.round(lerp(6, CUSTO, this.mira)))) return;
+    if (!this.spend(Math.round(lerp(ESFORCO.impulso, CUSTO, this.mira)))) return;
     const alto = this.mira > .35; this.impulso(); emit('bate'); this.stall = this.queda = 0;
     if (alto) { this.bate = { t: 0 }; snd('asa'); } else { this.flap = 1; snd('asa'); }
     if (!emenda) { buzz(12); wave(this.c, '#ffe08a', 2, .35, this.h.root.quaternion); }
@@ -162,7 +171,7 @@ export class Player {
     const sobe = this.mode === 'hover' ? this.v.y < 4 && !this.freia : this.mode === 'fly' && this.mira > .35 && this.queda <= 0;
     if (this.bate || !sobe || this.p.y > this.teto - .5) return;
     if ((this.espera -= dt) > 0) return;
-    if (this.fol < CUSTO && !this.cansada) { this.cansada = true; G.toast('Sem fôlego', 'ruim'); }
+    if (this.fol < this.gasto(CUSTO) && !this.cansada) { this.cansada = true; G.toast('Sem fôlego', 'ruim'); }
     if (this.cansada && this.fol < this.folMax * .33) return;
     this.cansada = false; if (this.mode === 'hover') this.batida(); else this.impulsoAsa(true);
   }
@@ -188,7 +197,7 @@ export class Player {
     for (const e of G.enemies) if (e.alive && e !== this.lock && e.c.distanceTo(this.c) < 70) { let a = ang(e) - now; if (a <= 0) a += PI2; if (a < b) { b = a; best = e; } }
     if (best) { this.lock = best; this.solta = this.lockAuto = false; }
   }
-  start(a) { if (this.freia) { this.freia = null; this.v.multiplyScalar(.5); } if (a.k === 'lanca') this.esforca(ESFORCO.lanca); else if (a.k === 'contra' || a.k === 'vendaval') this.fraco = false; this.act = { t: 0, ...a }; this.spinX = this.spinY = this.spinZ = 0; return this.act; }
+  start(a) { if (this.freia) { this.freia = null; this.v.multiplyScalar(.5); } if (a.k === 'lanca') this.esforca(ESFORCO.lanca); else if (a.k === 'arremesso') this.cansa(ESFORCO.arremesso); else if (a.nome === 'rolamento') this.cansa(ESFORCO.rolamento); else if (a.k === 'contra' || a.k === 'vendaval') this.fraco = false; this.act = { t: 0, ...a }; this.spinX = this.spinY = this.spinZ = 0; return this.act; }
 
   // Esquiva: toque usa o direcional, deslizar escolhe a manobra.
   dodge(dir) {
@@ -243,12 +252,12 @@ export class Player {
     const d = c.d = this.mira3(); if (this.mode !== 'fly' && !G.fp) this.yaw = dampAng(this.yaw, yawOf(d), 14, dt);
     if (c.solto && c.t > .46) {
       const f = clamp((c.t - .4) / .45, 0, 1), t = this.target(70); this.corda = null; this.carga = 0; this.folga = .28; this.miraF = d;
-      if (!this.spend(Math.round(lerp(4, 10, f)))) return;
-      shoot({ p: V().copy(this.c).addScaledVector(d, .9).add(V(0, .38, 0)), v: V().copy(d).multiplyScalar(lerp(42, 72, f) + (this.mode === 'fly' ? this.speed * .5 : 0)), dmg: Math.round(lerp(10, 38, f)), friendly: true, home: t, turn: lerp(6, 3, f), color: f > .9 ? '#fff0a8' : '#e9fff4', size: lerp(.14, .3, f), seen: f > .9 ? new Set() : null });
+      this.esforca(lerp(...ESFORCO.arco, f));
+      shoot({ p: V().copy(this.c).addScaledVector(d, .9).add(V(0, .38, 0)), v: V().copy(d).multiplyScalar(lerp(42, 72, f) + (this.mode === 'fly' ? this.speed * .5 : 0)), dmg: Math.round(lerp(10, 38, f) * (this.fraco ? .55 : 1)), friendly: true, home: t, turn: lerp(6, 3, f), color: f > .9 ? '#fff0a8' : '#e9fff4', size: lerp(.14, .3, f), seen: f > .9 ? new Set() : null });
       this.shootT = .22; snd('solta'); snd('flecha'); buzz(f > .9 ? 22 : 12); if (f > .9) { emit('flechaforte'); emit('arco_forte'); wave(V().copy(this.c).addScaledVector(d, 1).add(V(0, .38, 0)), '#fff0a8', 1.6, .25, G.camera.quaternion); } emit('flecha');
     }
   }
-  interage(o) { this.guard = 0; this.carga = 0; this.corda = null; this.start({ k: 'interage', dur: 99, a: comeca(this, o) }); }
+  interage(o) { if (ESFORCO[o.tipo]) this.cansa(ESFORCO[o.tipo]); this.guard = 0; this.carga = 0; this.corda = null; this.start({ k: 'interage', dur: 99, a: comeca(this, o) }); }
   ganha(i) {
     if (i.ganho === 'vida') this.hp = Math.min(100, this.hp + 25); else if (i.ganho === 'mana') this.mana = Math.min(this.manaMax, this.mana + 45); else this.fol = Math.min(this.folMax, this.fol + 40);
     G.toast(`${i.nome}: +${i.ganho}`, 'bom'); snd('perfeita'); burst(this.c, '#c9ffe9', 10, 4, .08, .5, -2);
@@ -287,7 +296,7 @@ export class Player {
     if (!a && (G.fp ? I.sy : this.stickDir().length()) > .7 && !this.trilho && !this.ars.tem('machado') && Math.hypot(this.v.x, this.v.z) > 6) { this.yaw = yawOf(this.stickDir()); this.esforca(ESFORCO.estocada); this.start({ k: 'estocada', dur: .42, seen: new Set() }); snd('corte'); snd('esquiva'); return; }
     const mach = this.ars.tem('machado'), list = mach ? this.air ? MACHADO_AR : MACHADO : this.air ? AIR : GROUND, n = a && a.k === 'golpe' && a.air === this.air ? (a.n + 1) % list.length : 0, t = this.target(4.8), m = list[n];
     if (t) this.yaw = this.faceTo(t); else if (G.fp) this.yaw = G.cam.yaw; else if (this.stickDir().length() > .3) this.yaw = yawOf(this.stickDir());
-    this.esforca(mach ? ESFORCO.machado : ESFORCO.espada); this.start({ k: 'golpe', n, m, alvo: t, air: this.air, dur: m.end }); snd('corte');
+    this.esforca((mach ? ESFORCO.machado : ESFORCO.espada)[n]); this.start({ k: 'golpe', n, m, alvo: t, air: this.air, dur: m.end }); snd('corte');
   }
   meteor() { this.esforca(ESFORCO.mergulho); this.start({ k: 'mergulho', dur: 9, y0: this.p.y, seen: new Set() }); this.setMode('hover'); this.beat(true); }
   // Agarra um inimigo colado nela. Dá para voar com ele e arremessar com ATACAR.
@@ -296,7 +305,7 @@ export class Player {
     const t = this.target(4.2); this.start({ k: 'agarra', dur: .3 });
     if (!t || t.c.distanceTo(this.c) > t.r + 2.7) return G.toast('Chegue mais perto para agarrar');
     this.yaw = this.faceTo(t); if (t.boss) return G.toast('Pesado demais!', 'ruim');
-    if (!this.spend(15)) return; this.preso = t; t.st = 'preso'; t.t = 3.5; snd('bate'); buzz(25); emit('agarra');
+    if (!this.spend(ESFORCO.agarra[t.type === 'golem' ? 1 : 0])) return; this.preso = t; t.st = 'preso'; t.t = 3.5; snd('bate'); buzz(25); emit('agarra');
   }
   solte() { const e = this.preso; this.preso = null; if (e?.alive && e.st === 'preso') { e.st = 'tonto'; e.t = .4; e.v.set(0, 0, 0); } }
 
@@ -333,7 +342,8 @@ export class Player {
         G.stop = .1; G.shake = .3; this.contra = 1.2; this.contraDe = src || null; this.gain(18); this.fol = Math.min(this.folMax, this.fol + 15); this.guard = .1; snd('apara'); buzz(35); G.toast('Aparou!', 'bom'); emit('apara');
         burst(V().copy(this.c).addScaledVector(d, -.8), '#ffe9a0', 18, 9, .1, .4); src?.stun(1.8); return 'aparou';
       }
-      this.fol = Math.max(0, this.fol - (escudo ? 6 : 12)); if (!escudo) this.hp = Math.max(1, this.hp - dmg * .25); snd('apara'); this.v.addScaledVector(d, escudo ? 2.5 : 5); if (escudo) emit('escudo'); burst(this.c, '#ffe9a0', 6, 5, .08, .3);
+      const peso = dmg * (escudo ? ESFORCO.escudo : ESFORCO.bloqueio), cede = this.fol < this.gasto(peso); this.cansa(peso); if (cede) G.toast('Sem fôlego: guarda fraca', 'ruim'); // golpe forte cansa mais, e sem fôlego a guarda deixa passar
+      const passa = (escudo ? 0 : .25) + (cede ? .35 : 0); if (passa) this.hp = Math.max(1, this.hp - dmg * passa); snd('apara'); this.v.addScaledVector(d, escudo ? 2.5 : 5); if (escudo) emit('escudo'); burst(this.c, '#ffe9a0', 6, 5, .08, .3);
       return 'bloqueou';
     }
     this.solte(); solta(this); this.carga = 0; this.hp -= dmg; this.inv = .8; G.shake = .5; G.combo = 0; snd('dor'); buzz(60); G.flash?.(); burst(this.c, '#ff6a5e', 12, 6, .1, .5);
@@ -357,7 +367,7 @@ export class Player {
     if (this.guard > 0) this.guard += dt;
     if (held) this.asaT += dt;
     if ((this.manaWait -= dt) <= 0) this.mana = Math.min(this.manaMax, this.mana + dt * (3.5 + this.manaMax * .025));
-    this.folWait -= dt; if (this.folWait <= 0) this.fol = Math.min(this.folMax, this.fol + dt * (this.mode === 'ground' ? 30 : this.guard ? 5 : lerp(5.5, 12, (this.nivel - 1) / 9))); // planar descansa, e descansa mais rápido com a experiência
+    this.folWait -= dt; if (this.folWait <= 0) this.fol = Math.min(this.folMax, this.fol + dt * (this.guard ? 5 : this.mode === 'ground' ? (Math.hypot(this.v.x, this.v.z) > 5 ? 14 : 30) : lerp(5.5, 12, (this.nivel - 1) / 9))); // correr recupera mais devagar; planar descansa, e descansa mais rápido com a experiência
     this.tempoDeVoo(dt);
     this.contra = Math.max(0, this.contra - dt); if (this.carga && !this.corda) { this.carga += dt; if (this.carga > .55 && this.carga - dt <= .55 && MAGIAS[this.magia].forte) { snd('alerta'); buzz(15); } }
     if (this.preso && this.preso.st !== 'preso') this.preso = null;
@@ -416,7 +426,7 @@ export class Player {
       if (G.fp) this.yaw = dampAng(this.yaw, G.cam.yaw, 16, dt); else if (g && this.lock) this.yaw = dampAng(this.yaw, this.faceTo(this.lock), 12, dt); else if (st > .1) this.yaw = dampAng(this.yaw, yawOf(w), 12, dt);
       if (held && this.asaT > .42) {
         this.asaT = 1; I.held.asa = 1;
-        if (this.fol >= 8) { this.spend(8); burst(this.p, '#e9dcc0', 18, 8, .14, .6, 3); wave(V(this.p.x, this.p.y + .1, this.p.z), '#fff', 5); this.v.y = 17; this.p.y += .3; this.setMode('hover'); emit('decola'); this.beat(true); }
+        if (this.fol >= this.gasto(ESFORCO.decola)) { this.spend(ESFORCO.decola); burst(this.p, '#e9dcc0', 18, 8, .14, .6, 3); wave(V(this.p.x, this.p.y + .1, this.p.z), '#fff', 5); this.v.y = 17; this.p.y += .3; this.setMode('hover'); emit('decola'); this.beat(true); }
       }
     } else if (this.mode === 'fall') {
       const w = this.stickDir().multiplyScalar(this.dead ? 0 : 8); this.v.x = damp(this.v.x, w.x, 3, dt); this.v.z = damp(this.v.z, w.z, 3, dt); this.v.y = Math.max(-32, this.v.y - 24 * dt);
@@ -481,7 +491,7 @@ export class Player {
     this.setMode('hover'); if (x < 9.5) { this.v.multiplyScalar(.7); this.beat(); return; }
     this.freia = { t: 0, n: 2 + Math.round(forca * 2 + duro), forca, duro, dir, v0: V(this.v.x, 0, this.v.z), bateu: 0 }; this.flap = 0; this.leanV = 0; snd('esquiva'); buzz(15); emit('freada');
     // Vindo de um mergulho com impulso, a freada custa fôlego e ela ainda desce bastante antes de parar.
-    if (duro > .2) { const custo = 14 * duro; this.freia.fraca = this.fol < custo; this.fol = Math.max(0, this.fol - custo); this.folWait = .6; if (this.freia.fraca) G.toast('Sem fôlego para frear', 'ruim'); }
+    if (duro > .2) { const custo = this.gasto(ESFORCO.freada * duro); this.freia.fraca = this.fol < custo; this.fol = Math.max(0, this.fol - custo); this.folWait = .6; if (this.freia.fraca) G.toast('Sem fôlego para frear', 'ruim'); }
   }
   freando(dt, held) {
     const b = this.freia; b.t += dt; const w = this.stickDir().multiplyScalar(9), u = (b.t - ARMA) / BATE, q = u - Math.floor(u), pulso = u > 0 && q < DOWN ? Math.sin(q / DOWN * Math.PI) : 0;

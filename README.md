@@ -27,3 +27,5 @@ Armas e interações não dependem da elfa. Um personagem novo precisa das mesma
 - `js/objetos.js`: baú, itens e porta. O ator precisa ter `p`, `v`, `yaw`, `corpo`, `ars` e `ganha(item)`. O item pego fica em `carrega`; dá para colocar em móveis ou no chão, ou usar (`usaItem`). A porta abre e fecha.
 - `js/magias.js`: tabela `MAGIAS` (custo em mana, dano, duração) e os efeitos. Quem conjura precisa de `c`, `v`, `corpo`, `ars`, `magias` (lista do que sabe), `mana`, `gastaMana(custo)`, `rumo()`, `target(alcance)`, `tk` e `carrega`. Cada raça pode ter a sua lista.
 - `makeHero(scene, { altura })`: altura em metros.
+
+Os gastos de fôlego ficam todos na tabela `ESFORCO`, em `js/player.js`. A evolução alivia até 35%.
