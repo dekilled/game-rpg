@@ -116,12 +116,12 @@ export class Player {
   }
   toggleLock() {
     if (this.lock) { this.lock = null; this.solta = true; G.toast('Câmera livre'); return; }
-    this.solta = false; this.lock = this.pickLock(90, -1); if (!this.lock) G.toast('Nenhum alvo por perto');
+    this.solta = this.lockAuto = false; this.lock = this.pickLock(90, -1); if (!this.lock) G.toast('Nenhum alvo por perto');
   }
   switchLock(side) {
     const ang = e => angDiff(G.cam.yaw, this.faceTo(e)) * -side; let best = null, b = 1e9; const now = this.lock ? ang(this.lock) : 0;
     for (const e of G.enemies) if (e.alive && e !== this.lock && e.c.distanceTo(this.c) < 70) { let a = ang(e) - now; if (a <= 0) a += PI2; if (a < b) { b = a; best = e; } }
-    if (best) { this.lock = best; this.solta = false; }
+    if (best) { this.lock = best; this.solta = this.lockAuto = false; }
   }
   start(a) { if (this.freia) { this.freia = null; this.v.multiplyScalar(.5); } this.act = { t: 0, ...a }; this.spinX = this.spinY = this.spinZ = 0; return this.act; }
 
@@ -259,7 +259,7 @@ export class Player {
     if (this.preso && this.preso.st !== 'preso') this.preso = null;
     // Trava automática: espera um pouco depois de cada inimigo caído, para a câmera não saltar.
     if (this.lock && !this.lock.alive) { this.lock = null; this.lockT = .9; }
-    this.lockT -= dt; if (G.opt.trava && G.mode === 'combate' && !this.lock && !this.solta && !this.dead && this.lockT <= 0) { this.lock = this.pickLock(34, .35); this.lockT = .3; }
+    this.lockT -= dt; if (G.opt.trava && !G.opt.olhos && G.mode === 'combate' && !this.lock && !this.solta && !this.dead && this.lockT <= 0) { this.lock = this.pickLock(34, .35); this.lockAuto = true; this.lockT = .3; }
     if (this.buf > 0 && !this.dead) { this.attack(); this.buf -= dt; }
 
     const a = this.act;

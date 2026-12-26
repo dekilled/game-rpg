@@ -60,8 +60,7 @@ function cameraOlhos(dt, entrou) {
     if (d.length() > 1.5) { cam.yaw += clamp(angDiff(cam.yaw, yawOf(d)) * (1 - Math.exp(-5 * dt)), -2.6 * dt, 2.6 * dt); cam.pitch = damp(cam.pitch, clamp(-Math.atan2(d.y, Math.hypot(d.x, d.z)), -1.1, 1.1), 5, dt); }
   } else if (fly && livre) { cam.yaw = dampAng(cam.yaw, P.yaw, 9, dt); cam.pitch = damp(cam.pitch, .04 - P.pitch * .9, 8, dt); }
   else if (P.act?.k === 'mergulho') cam.pitch = damp(cam.pitch, .95, 5, dt);
-  else if (P.act?.k === 'golpe') cam.yaw = dampAng(cam.yaw, P.yaw, 4, dt);
-  else if (livre && !fly) { cam.yaw -= I.sx * 1.1 * dt; if (Math.hypot(I.sx, I.sy) > .2) cam.pitch = damp(cam.pitch, .06, 1.2, dt); }
+  // No chão e pairando, só o dedo na visão vira o olhar: o direcional para o lado é passo lateral puro.
   // O horizonte inclina na curva, menos do que o corpo, e só gira inteiro nas acrobacias.
   olho.rot = damp(olho.rot, fly && !gira ? P.roll * (calma ? .1 : .42) : 0, 9, dt);
   const mola = calma || P.mode !== 'hover' ? 0 : clamp(-P.leanX, 0, 1.2) * .13; // freada: a vista levanta e balança com o corpo
@@ -81,6 +80,7 @@ function cameraOlhos(dt, entrou) {
 }
 function updateCamera(dt) {
   const antes = G.fp; G.fp = pelosOlhos();
+  if (G.fp && !antes && P.lockAuto) P.lock = null; // trava automática giraria a vista sozinha
   if (antes !== G.fp) { stage.classList.toggle('olhos', G.fp); camera.near = G.fp ? .06 : .1; camera.updateProjectionMatrix(); P.h.dentro(G.fp, G.fp && P.mode === 'fly', G.fp && P.mode === 'fly'); if (!G.fp) { set('giro', false, () => stage.classList.remove('giro')); olho.gira = false; if (P.mode === 'fly') { cam.yaw = P.yaw; } } }
   if (G.fp) return cameraOlhos(dt, !antes);
   if (G.mode === 'menu') {
@@ -252,7 +252,7 @@ async function full() {
   try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { /* o giro por CSS cobre este caso */ }
   resize();
 }
-const OPTS = [['asas', 'Voar com asas (desligado: magia)'], ['trava', 'Trava de câmera automática'], ['inverter', 'Inverter subir e descer no voo'], ['girar', 'Jogar deitado (paisagem)'], ['som', 'Som'], ['calma', 'Menos tremor e giros de câmera (anti-enjoo)'], ['medidor', 'Mostrar quadros por segundo']];
+const OPTS = [['asas', 'Voar com asas (desligado: magia)'], ['trava', 'Trava de câmera automática (terceira pessoa)'], ['inverter', 'Inverter subir e descer no voo'], ['girar', 'Jogar deitado (paisagem)'], ['som', 'Som'], ['calma', 'Menos tremor e giros de câmera (anti-enjoo)'], ['medidor', 'Mostrar quadros por segundo']];
 $('opcoes').innerHTML = OPTS.map(([k, t]) => `<label><span>${t}</span><input type="checkbox" id="o-${k}"></label>`).join('');
 for (const [k] of OPTS) { const e = $('o-' + k); e.checked = G.opt[k]; e.onchange = () => { G.opt[k] = e.checked; save('opt', G.opt); sujo = true; medir(0); if (k === 'girar') resize(); }; }
 const VELS = { calma: 'Calma', media: 'Média', rapida: 'Rápida' };
