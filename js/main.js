@@ -205,7 +205,11 @@ const LESSONS = [
 ];
 const SHOOTER = ['apara', 'perfeita', 'contra'];
 let lesson = 0, base = 0, waveN = 0, waveT = 0, spawnT = 0;
+// A explicação fica alguns segundos e se recolhe, deixando só o título. Fica no alto, longe dos controles, e não segura toques.
+let dicaT;
+function abreDica() { $('licao').classList.remove('curta'); clearTimeout(dicaT); if (LESSONS[lesson]) dicaT = setTimeout(() => $('licao').classList.add('curta'), 9000); }
 function showLesson() {
+  abreDica();
   const l = LESSONS[lesson]; base = G.ev[l?.[0]] || 0; $('licao').hidden = false; $('pular').hidden = !l; hud.lp = null;
   $('lt').textContent = l ? l[1] : 'Treino completo'; $('ld').textContent = l ? l[2] : 'Você domina o básico. Continue treinando ou vá para o combate no menu de pausa.';
   $('ln').textContent = l ? `${lesson + 1} de ${LESSONS.length}` : '';
@@ -268,6 +272,7 @@ $('treinar').onclick = () => { start('treino'); full(); }; $('lutar').onclick = 
 $('visao').onpointerdown = e => { e.preventDefault(); G.trocaVisao(); }; $('visao').setAttribute('aria-pressed', G.opt.olhos);
 $('pausar').onpointerdown = e => { e.preventDefault(); panel('pausa'); }; $('pausar').onclick = () => { if (!G.paused) panel('pausa'); }; $('voltar').onclick = () => { startAudio(); panel(null); };
 $('irTreino').onclick = () => start('treino'); $('irCombate').onclick = $('denovo').onclick = () => start('combate'); $('sair').onclick = $('sair2').onclick = menu;
+$('dica').onpointerdown = abreDica; $('dica').onkeydown = e => { if (e.code === 'Enter') abreDica(); };
 $('pular').onpointerdown = () => { lesson++; showLesson(); }; $('pular').onkeydown = e => { if (e.code === 'Enter') { lesson++; showLesson(); } };
 document.addEventListener('visibilitychange', () => { sujo = true; if (document.hidden && G.mode !== 'menu' && !P.dead) panel('pausa'); });
 

@@ -10,7 +10,8 @@ let stage, base, knob;
 export const view = { w: 1, h: 1, rot: false };
 export function layout() {
   const coarse = matchMedia('(pointer:coarse)').matches;
-  view.rot = coarse && G.opt.girar && G.mode !== 'menu' && innerHeight > innerWidth;
+  const antes = view.rot; view.rot = coarse && G.opt.girar && G.mode !== 'menu' && innerHeight > innerWidth;
+  if (antes !== view.rot && base) clearInput(); // o palco girou: as posições dos dedos não valem mais
   view.w = view.rot ? innerHeight : innerWidth;
   view.h = view.rot ? innerWidth : innerHeight;
   stage.style.width = view.w + 'px'; stage.style.height = view.h + 'px';
@@ -26,21 +27,41 @@ export function clearInput() {
   stage.querySelectorAll('.b.on').forEach(e => e.classList.remove('on'));
 }
 
+// Encerra um dedo, por qualquer motivo. Sem dedo no direcional, ele volta ao centro.
+function solta(id) {
+  const p = ptr.get(id); if (!p) return; ptr.delete(id);
+  if (p.stick) { I.sx = I.sy = 0; base.classList.remove('on'); }
+  else if (p.b) { p.el.classList.remove('on'); release(p.b, p.swiped); }
+}
+// O navegador pode engolir o fim de um toque (aviso do sistema, elemento que some). A lista de dedos na tela é a verdade.
+function confere(e) {
+  const dedos = [...e.touches];
+  for (const [id, p] of [...ptr]) {
+    if (p.tipo !== 'touch') continue;
+    let melhor = -1, d = 90; dedos.forEach((t, i) => { const k = Math.hypot(t.clientX - p.cx, t.clientY - p.cy); if (k < d) { d = k; melhor = i; } });
+    if (melhor < 0) solta(id); else dedos.splice(melhor, 1);
+  }
+}
+
 export function initInput(root) {
   stage = root; base = root.querySelector('#stick'); knob = base.firstElementChild;
   root.addEventListener('pointerdown', e => {
     if (G.mode === 'menu' || G.paused || e.target.closest('button,.panel')) return;
     e.preventDefault();
     const [x, y] = local(e), el = e.target.closest('[data-b]');
-    if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
-    if (el) { ptr.set(e.pointerId, { b: el.dataset.b, el, x, y }); el.classList.add('on'); press(el.dataset.b); }
-    else if (x < view.w * .45 && ![...ptr.values()].some(p => p.stick)) {
-      ptr.set(e.pointerId, { stick: true, x, y });
+    try { root.setPointerCapture(e.pointerId); } catch { /* toque sintético */ } // o palco nunca some, então o fim do toque sempre chega
+    solta(e.pointerId); const c = { x, y, cx: e.clientX, cy: e.clientY, tipo: e.pointerType };
+    if (el) { ptr.set(e.pointerId, { ...c, b: el.dataset.b, el }); el.classList.add('on'); press(el.dataset.b); }
+    else if (x < view.w * .45) {
+      for (const [id, p] of [...ptr]) if (p.stick) solta(id); // o toque mais novo assume o direcional
+      ptr.set(e.pointerId, { ...c, stick: true });
       base.style.left = x + 'px'; base.style.top = y + 'px'; base.classList.add('on'); knob.style.transform = '';
-    } else ptr.set(e.pointerId, { look: true, x, y });
+    } else ptr.set(e.pointerId, { ...c, look: true });
   });
   addEventListener('pointermove', e => {
     const p = ptr.get(e.pointerId); if (!p) return;
+    if (e.pointerType === 'mouse' && !e.buttons) return solta(e.pointerId);
+    p.cx = e.clientX; p.cy = e.clientY;
     const [x, y] = local(e), dx = x - p.x, dy = y - p.y;
     if (p.stick) {
       const d = Math.hypot(dx, dy), k = d > R ? R / d : 1;
@@ -56,13 +77,12 @@ export function initInput(root) {
       }
     }
   });
-  const end = e => {
-    const p = ptr.get(e.pointerId); if (!p) return;
-    ptr.delete(e.pointerId);
-    if (p.stick) { I.sx = I.sy = 0; base.classList.remove('on'); }
-    else if (p.b) { p.el.classList.remove('on'); release(p.b, p.swiped); }
-  };
-  addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => solta(e.pointerId));
+  root.addEventListener('lostpointercapture', e => { if (e.target === root) solta(e.pointerId); });
+  for (const t of ['touchstart', 'touchend', 'touchcancel']) addEventListener(t, confere, { capture: true, passive: true });
+  // Dedo que começou no jogo é só do jogo: sem clique, seleção ou toque longo em nada por onde ele passar.
+  root.addEventListener('touchstart', e => { if (G.mode !== 'menu' && !G.paused && !e.target.closest('button,.panel')) e.preventDefault(); }, { passive: false });
+  document.addEventListener('fullscreenchange', clearInput); addEventListener('orientationchange', clearInput);
   addEventListener('contextmenu', e => e.preventDefault());
 
   const map = { KeyJ: 'ataque', Space: 'asa', ShiftLeft: 'voo', KeyK: 'esquiva', KeyL: 'guarda', KeyI: 'flecha', KeyQ: 'alvo', KeyU: 'especial', KeyC: 'descer', KeyO: 'rajada' };
