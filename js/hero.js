@@ -101,9 +101,10 @@ export function makeHero(scene) {
     pose(p, k, dt) {
       for (const n of names) { const t = p[n] || [0, 0, 0], c = cur[n]; for (let i = 0; i < 3; i++) c[i] = damp(c[i], t[i], k, dt); J[n].rotation.set(...c); }
     },
-    setWing(y, z, f, k, dt, tip = y * .25) {
+    setWing(y, z, f, k, dt, tip = y * .25, asym = 0) {
       wing.y = damp(wing.y, y, k, dt); wing.z = damp(wing.z, z, k, dt); wing.f = damp(wing.f, f, k, dt); wing.t = damp(wing.t, tip, k, dt);
-      for (const w of wings) { w.mirror.visible = G.opt.asas; w.a.rotation.set(0, wing.y, wing.z); w.b.rotation.set(0, wing.t, wing.f); }
+      // asym: na curva sem bater, a asa de dentro recolhe e a de fora se estende
+      wings.forEach((w, i) => { const q = i ? asym : -asym, dentro = Math.max(0, q); w.mirror.visible = G.opt.asas; w.a.rotation.set(0, wing.y + dentro * .3, wing.z - q * .22); w.b.rotation.set(0, wing.t, wing.f - dentro * .75 - q * .1); });
     },
     flow(speed, airborne, leanX, dt) {
       hairLag = damp(hairLag, Math.min(1, speed / 14), 6, dt);

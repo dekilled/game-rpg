@@ -1,9 +1,9 @@
 // Laço do jogo, câmera, interface, treino e ondas.
-import { T, G, V, clamp, lerp, damp, dampAng, fwd, yawOf, rnd } from './core.js';
+import { T, G, V, clamp, lerp, damp, dampAng, angDiff, fwd, yawOf, rnd } from './core.js';
 import { I, initInput, layout, view, clearInput } from './input.js';
 import { buildWorld, updateWorld, floorAt, ground, blocked, rings } from './world.js';
 import { initFx, updateFx, startAudio, windSound, snd } from './fx.js';
-import { Player } from './player.js';
+import { Player, ABRE, folAt, tetoAt } from './player.js';
 import { Enemy, updateShots, clearAll } from './enemies.js';
 
 const $ = id => document.getElementById(id);
@@ -40,7 +40,7 @@ function updateCamera(dt) {
   const free = G.time - I.lookT > (fly ? .7 : 1.6), t = P.lock;
   if (t && free) {
     const d = V().copy(t.c).sub(P.c);
-    if (d.length() > 2.5) { cam.yaw = dampAng(cam.yaw, yawOf(d), fly ? 3.2 : 5, dt); cam.pitch = damp(cam.pitch, clamp(-Math.atan2(d.y, Math.max(5, Math.hypot(d.x, d.z))) * .75 + .17, -.75, 1.05), 4, dt); }
+    if (d.length() > 3) { cam.yaw += clamp(angDiff(cam.yaw, yawOf(d)) * (1 - Math.exp(-3.6 * dt)), -2.4 * dt, 2.4 * dt); cam.pitch = damp(cam.pitch, clamp(-Math.atan2(d.y, Math.max(5, Math.hypot(d.x, d.z))) * .75 + .17, -.75, 1.05), 4, dt); }
   } else if (fly && free) {
     const yaw = P.act?.nome === 'reversao' && P.act.t > .45 ? P.yaw + Math.PI : P.yaw;
     cam.yaw = dampAng(cam.yaw, yaw, 3.2, dt); if (!man) cam.pitch = damp(cam.pitch, .13 - P.pitch * .62, 3, dt);
@@ -74,10 +74,13 @@ const ACTION = { ground: ['Saltar', 'Decolar'], fall: ['Abrir asas', 'Voar'], ho
 
 function updateHud(dt) {
   const bar = (k, v) => set(k, Math.round(v), n => $(k).style.transform = `scaleX(${n / 100})`);
-  bar('hp', P.hp); bar('fol', P.fol); bar('foco', P.foco); set('cheio', P.foco >= 100, v => $('bEspecial').classList.toggle('cheio', v));
+  bar('hp', P.hp); bar('fol', P.fol / P.folMax * 100); set('folw', P.folMax, v => $('fol').parentElement.style.width = Math.min(100, 40 + v * .43) + '%'); set('alto', P.alto, v => $('voo').classList.toggle('teto', v));
+  set('nv', G.mode === 'treino' ? 'Treino: tudo liberado' : `Nível ${G.nivel}`, v => $('nivel').firstElementChild.textContent = v); set('xp', G.mode === 'treino' ? 0 : G.xp / precisa(), v => $('xp').style.transform = `scaleX(${v})`); bar('foco', P.foco); set('cheio', P.foco >= 100, v => $('bEspecial').classList.toggle('cheio', v));
   set('mode', P.mode, v => { $('lAsa').textContent = ACTION[v][0]; $('lVoo').textContent = ACTION[v][1]; $('bVoo').classList.toggle('ativo', v === 'fly'); $('voo').classList.toggle('on', v !== 'ground'); $('bDescer').classList.toggle('some', v === 'ground'); });
-  set('estol', P.queda > 0 ? 2 : P.stall > .02 ? 1 : 0, v => { $('estol').classList.toggle('on', v > 0); $('estolT').textContent = v === 2 ? 'Caindo: ganhando velocidade' : 'Perdendo sustentação'; });
-  if (P.stall > .02 || P.queda > 0) $('estolB').style.transform = `scaleX(${P.queda > 0 ? 0 : 1 - P.stall})`;
+  set('estol', P.mode === 'fly' ? P.aviso : 0, v => { $('estol').className = 'hud' + (v ? ' on' : '') + (v === 1 ? ' leve' : ''); $('bAsa').classList.toggle('pulsa', v > 0); if (v) $('estolT').textContent = ['', 'Subindo sem força', 'Vai perder sustentação!', 'Caindo: ganhando velocidade'][v]; });
+  if (P.aviso) $('estolB').style.transform = `scaleX(${P.aviso === 3 ? 0 : P.aviso === 1 ? 1 : 1 - P.stall})`;
+  set('atk', P.preso ? 'Arremessar' : P.contra > 0 ? 'Contra!' : 'Atacar', v => { $('lAtaque').textContent = v; $('bAtaque').classList.toggle('pulsa', v !== 'Atacar'); });
+  set('carga', P.carga > .55 ? 2 : P.carga > .12 ? 1 : 0, v => $('bFlecha').classList.toggle('pulsa', v === 2));
   set('sp', Math.round(P.v.length() * 1.8) * 2, v => $('vel').textContent = v); set('alt', Math.round(P.alt), v => $('alt').textContent = v);
   const t = P.lock; set('lock', !!t, v => { $('bAlvo').classList.toggle('ativo', v); $('alvo').classList.toggle('on', v); });
   const s = t && project(t.c); $('mira').style.display = s && !s.behind ? '' : 'none';
@@ -97,6 +100,19 @@ function updateHud(dt) {
   for (; n < arrows.length; n++) arrows[n].style.display = 'none';
 }
 
+// ---------- evolução ----------
+Object.assign(G, load('evolucao'));
+const NOMES = { mortal: 'mortal', looping: 'looping', reversao: 'reversão' }, precisa = () => 80 + 60 * (G.nivel - 1);
+G.ganhaXp = n => {
+  if (G.mode !== 'combate') return; G.xp += n; let subiu = false;
+  while (G.nivel < 10 && G.xp >= precisa()) { G.xp -= precisa(); G.nivel++; subiu = true; }
+  if (G.nivel >= 10) G.xp = 0; save('evolucao', { nivel: G.nivel, xp: G.xp }); if (!subiu) return;
+  P.fol = P.folMax; P.hp = 100; snd('perfeita'); const nova = Object.keys(ABRE).find(k => ABRE[k] === G.nivel);
+  $('subiuT').textContent = `Nível ${G.nivel}`; $('subiuD').textContent = `Fôlego ${folAt(G.nivel)} · voa até ${tetoAt(G.nivel)} m${nova ? ` · ${NOMES[nova]} liberado`.replace('reversão liberado', 'reversão liberada') : ''}`;
+  $('subiu').classList.add('on'); clearTimeout(subiuT); subiuT = setTimeout(() => $('subiu').classList.remove('on'), 3200);
+};
+let subiuT;
+
 // ---------- modos ----------
 const LESSONS = [
   ['anda', 'Ande', 'Arraste o dedo no lado esquerdo da tela. No lado direito, arraste para girar a câmera.'],
@@ -107,15 +123,20 @@ const LESSONS = [
   ['tonneau', 'Tonneau', 'Voando, deslize o botão ESQUIVA para um lado.'],
   ['looping', 'Looping', 'Voando, deslize ESQUIVA para cima.'],
   ['reversao', 'Reversão', 'Voando, deslize ESQUIVA para baixo: ela vira e volta na direção contrária.'],
-  ['rasante', 'Ataque rasante', 'Trave um balão com ALVO, voe até ele e toque em ATACAR. Mais velocidade, mais dano.'],
-  ['comboaereo', 'Combo no ar', 'Toque em PAIRAR e acerte 4 golpes seguidos num balão. O último joga para o chão.'],
-  ['meteoro', 'Meteoro', 'Pairando, segure ATACAR. Quanto mais alto, mais forte.'],
+  ['rasante', 'Ataque rasante', 'Voe na direção de um balão e toque em ATACAR ao passar. Mais velocidade, mais dano.'],
+  ['comboaereo', 'Combo no ar', 'Toque em PAIRAR, chegue perto de um balão e acerte 4 golpes seguidos. O último joga para o chão.'],
+  ['meteoro', 'Meteoro', 'Pairando, segure ATACAR e mire a queda com o direcional. Quanto mais alto, mais forte.'],
+  ['rajada', 'Rajada de asas', 'Toque em RAJADA virada para um alvo. Empurra inimigos, devolve tiros e machuca quem bater nas pedras.'],
+  ['flechaforte', 'Flecha carregada', 'Segure FLECHA até o botão pulsar e solte. Ela atravessa os inimigos.'],
+  ['arremessa', 'Agarre e arremesse', 'Perto de um alvo, deslize GUARDA para cima. Voe com ele se quiser e toque em ARREMESSAR.'],
+  ['estocada', 'Estocada', 'Corra ou avance na direção de um alvo e toque em ATACAR.'],
   ['mortal', 'Mortal', 'No chão, deslize ESQUIVA para cima ou para baixo.'],
   ['lanca', 'Lance para o céu', 'No chão, perto do boneco, segure ATACAR para subir junto com ele.'],
   ['apara', 'Apare um tiro', 'Toque em GUARDA no instante em que o tiro chegar. Ele volta para quem atirou.'],
   ['perfeita', 'Esquiva perfeita', 'Esquive bem na hora do golpe e o tempo desacelera.'],
+  ['contra', 'Contragolpe', 'Depois de aparar ou esquivar na hora certa, chegue perto e toque em CONTRA! enquanto o botão pulsa.'],
 ];
-const SHOOTER = ['apara', 'perfeita'];
+const SHOOTER = ['apara', 'perfeita', 'contra'];
 let lesson = 0, base = 0, waveN = 0, waveT = 0, spawnT = 0;
 function showLesson() {
   const l = LESSONS[lesson]; base = G.ev[l?.[0]] || 0; $('licao').hidden = false; $('pular').hidden = !l; hud.lp = null;
@@ -155,22 +176,24 @@ function panel(id) {
   stage.classList.toggle('jogando', !id); if (id) clearInput(); windSound(0, false);
 }
 function start(mode, from = 0) {
-  startAudio(); clearAll(); P.reset(); clearInput(); hud = {}; G.ev = {}; G.combo = G.slow = G.stop = G.shake = 0; G.mode = mode; for (const r of rings) r.cd = 0;
+  startAudio(); clearAll(); G.mode = mode; P.reset(); clearInput(); hud = {}; G.ev = {}; G.combo = G.slow = G.stop = G.shake = 0; for (const r of rings) r.cd = 0;
   cam.yaw = 0; cam.pitch = .18; cam.look.copy(P.c); I.lookT = -9; spawnT = 0; lesson = from; waveN = from; waveT = 2.5;
   $('licao').hidden = true; $('onda').textContent = mode === 'treino' ? 'Treino' : ''; if (mode === 'treino') showLesson(); panel(null); resize();
 }
-function menu() { clearAll(); P.reset(); P.p.set(0, 9, -8); P.mode = 'hover'; P.yaw = .25; G.mode = 'menu'; panel('inicio'); $('rec').textContent = load('recorde') ? `Recorde: onda ${load('recorde')}` : ''; resize(); }
+function menu() { clearAll(); P.reset(); P.p.set(0, 9, -8); P.mode = 'hover'; P.yaw = .25; G.mode = 'menu'; panel('inicio'); $('rec').textContent = load('recorde') ? `Nível ${G.nivel} · recorde: onda ${load('recorde')}` : ''; resize(); }
 async function full() {
   if (!matchMedia('(pointer:coarse)').matches) return;
   try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { /* o giro por CSS cobre este caso */ }
   resize();
 }
-const OPTS = [['asas', 'Voar com asas (desligado: magia)'], ['inverter', 'Inverter subir e descer no voo'], ['girar', 'Jogar deitado (paisagem)'], ['som', 'Som'], ['calma', 'Menos tremor e efeitos de câmera']];
+const OPTS = [['asas', 'Voar com asas (desligado: magia)'], ['trava', 'Trava de câmera automática'], ['inverter', 'Inverter subir e descer no voo'], ['girar', 'Jogar deitado (paisagem)'], ['som', 'Som'], ['calma', 'Menos tremor e efeitos de câmera']];
 $('opcoes').innerHTML = OPTS.map(([k, t]) => `<label><span>${t}</span><input type="checkbox" id="o-${k}"></label>`).join('');
 for (const [k] of OPTS) { const e = $('o-' + k); e.checked = G.opt[k]; e.onchange = () => { G.opt[k] = e.checked; save('opt', G.opt); if (k === 'girar') resize(); }; }
 const VELS = { calma: 'Calma', media: 'Média', rapida: 'Rápida' };
 $('velocidade').onclick = () => { const k = Object.keys(VELS); G.opt.vel = k[(k.indexOf(G.opt.vel) + 1) % 3]; save('opt', G.opt); showVel(); };
 const showVel = () => $('velocidade').textContent = VELS[G.opt.vel]; showVel();
+let certeza = 0;
+$('zerar').onclick = () => { if (Date.now() - certeza > 3000) { certeza = Date.now(); $('zerar').textContent = 'Toque de novo'; setTimeout(() => $('zerar').textContent = 'Zerar', 3000); return; } certeza = 0; G.nivel = 1; G.xp = 0; save('evolucao', { nivel: 1, xp: 0 }); P.fol = Math.min(P.fol, P.folMax); $('zerar').textContent = 'Zerado'; };
 $('treinar').onclick = () => { start('treino'); full(); }; $('lutar').onclick = () => { start('combate'); full(); };
 // pointerdown: com outro dedo na tela o navegador não gera clique
 $('pausar').onpointerdown = e => { e.preventDefault(); panel('pausa'); }; $('pausar').onclick = () => { if (!G.paused) panel('pausa'); }; $('voltar').onclick = () => { startAudio(); panel(null); };

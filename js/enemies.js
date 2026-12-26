@@ -5,9 +5,9 @@ import { burst, wave, snd } from './fx.js';
 
 const ico = (r, d = 0) => new T.IcosahedronGeometry(r, d), oct = r => new T.OctahedronGeometry(r), cone = (r, h, n = 6) => new T.ConeGeometry(r, h, n);
 const TYPES = {
-  golem: { nome: 'Golem de pedra', hp: 85, r: 1.25, cy: 1.6 },
-  corvo: { nome: 'Corvo sombrio', hp: 48, r: .95, cy: 0, voa: true },
-  olho: { nome: 'Sentinela', hp: 36, r: .8, cy: 0, voa: true },
+  golem: { nome: 'Golem de pedra', hp: 85, r: 1.25, cy: 1.6, xp: 30 },
+  corvo: { nome: 'Corvo sombrio', hp: 48, r: .95, cy: 0, voa: true, xp: 24 },
+  olho: { nome: 'Sentinela', hp: 36, r: .8, cy: 0, voa: true, xp: 20 },
   boneco: { nome: 'Alvo de treino', hp: 90, r: .8, cy: 1.2, treino: true },
   balao: { nome: 'Alvo de treino', hp: 60, r: .95, cy: 0, voa: true, treino: true },
 };
@@ -63,6 +63,12 @@ export class Enemy {
   place() { this.c.copy(this.p).y += this.d.cy * this.k; this.m.g.position.copy(this.p); }
   push(v) { this.p.add(v.multiplyScalar(this.boss ? .25 : 1)); }
   free() { return G.enemies.filter(e => e !== this && e.alive && (e.st === 'prepara' || e.st === 'ataca')).length < MAXATK; }
+  // Rajada de vento: voa para trás e se machuca se bater numa pedra.
+  gust(d, f) {
+    this.hit(4, d); if (!this.alive) return;
+    if (this.boss) { this.v.addScaledVector(d, f * .4); return; }
+    this.v.copy(d).multiplyScalar(f).y += 5; this.st = 'solto'; this.t = 1.1;
+  }
   stun(t) { if (!this.alive || this.d.treino) return; this.st = 'tonto'; this.t = this.boss ? t * .6 : t; this.v.multiplyScalar(-.3); }
   hit(dmg, dir, o = {}) {
     if (!this.alive) return;
@@ -81,6 +87,7 @@ export class Enemy {
   }
   die() {
     this.remove(); snd('morre'); emit('abate'); burst(this.c, '#c79bff', 26, 10, .2, .8, 2); burst(this.c, '#ffe08a', 12, 6, .13, .9, -2); wave(this.c, '#fff', this.r * 4, .4, G.camera.quaternion);
+    if (!this.d.treino) G.ganhaXp?.(this.boss ? 150 : this.d.xp);
     G.player.hp = Math.min(100, G.player.hp + 6); G.player.gain(8);
   }
   remove() { this.alive = false; G.scene.remove(this.m.g); this.m.mat.dispose(); this.m.glow?.dispose(); }
@@ -89,16 +96,21 @@ export class Enemy {
   update(dt) {
     const P = G.player, to = V().copy(P.c).sub(this.c), dist = to.length(), flat = Math.hypot(to.x, to.z), y = yawOf(to);
     this.t -= dt; this.flash = Math.max(0, this.flash - dt * 7); this.ph += dt;
+    if (this.st === 'preso') {
+      if (P.preso !== this || this.t <= 0) { this.st = 'tonto'; this.t = .3; this.v.set(0, 0, 0); }
+      else { this.p.copy(P.c).addScaledVector(fwd(P.yaw, P.mode === 'fly' ? P.pitch : 0), this.r + .75).y -= this.d.cy * this.k + (P.mode === 'fly' ? .5 : 0); this.yaw = P.yaw + Math.PI; this.tilt = Math.sin(G.time * 18) * .12; this.place(); this.draw(dt); return; }
+    }
     if (this.st === 'solto') {
       this.v.y -= 15 * dt; this.p.addScaledVector(this.v, dt); this.tilt += dt * 9;
+      if (this.jogado) for (const e of G.enemies) if (e !== this && e.alive && e.c.distanceTo(this.c) < e.r + this.r + .4) { this.jogado = false; const d = this.v.clone().normalize(); G.stop = .1; G.shake = .4; e.hit(26, d, { kb: 14 }); this.v.multiplyScalar(-.25); this.hit(22, d); if (!this.alive) return; break; }
       const f = floorAt(this.p.x, this.p.z, this.p.y + 1) + (this.d.voa ? this.r * .7 : 0);
       if (this.p.y <= f) {
-        const v = this.v.y; this.p.y = f; this.v.set(0, 0, 0); this.st = 'tonto'; this.t = .6;
-        if (v < -20) {
+        const v = this.v.y; this.p.y = f; this.v.set(0, 0, 0); this.st = 'tonto'; this.t = .6; const forte = v < -20 || this.jogado; this.jogado = false;
+        if (forte) {
           this.t = 1.1; burst(this.p, '#d9c79c', 18, 9, .2, .6, 12); wave(V(this.p.x, f + .1, this.p.z), '#fff2c4', 4, .4); snd('meteoro'); G.shake = Math.max(G.shake, .35);
-          this.hit(-v * .4, V()); if (!this.alive) return;
+          this.hit(Math.max(14, -v * .5), V()); if (!this.alive) return;
         }
-      } else if (this.t <= 0 && this.d.voa) { this.st = 'livre'; this.t = .8; }
+      } else if (this.t <= 0 && this.d.voa) { this.st = 'livre'; this.t = .8; this.jogado = false; }
     } else if (this.d.treino) {
       this.v.multiplyScalar(Math.exp(-3 * dt)); this.p.addScaledVector(this.v, dt);
       if (this.t < -.3) { this.p.lerp(this.home, 1 - Math.exp(-2 * dt)); this.st = 'livre'; }
@@ -107,8 +119,11 @@ export class Enemy {
     else this[this.type](dt, P, to, dist, flat, y);
     if (this.st !== 'solto') this.tilt = damp(this.tilt % 6.283, 0, 8, dt);
     const far = Math.hypot(this.p.x, this.p.z); if (far > 115 && !this.d.treino) { const k = 1 - 9 * dt / far; this.p.x *= k; this.p.z *= k; } // puxa a luta de volta ao vale
-    collide(this.p, this.r * .8);
+    if (collide(this.p, this.r * .8) && this.st === 'solto' && Math.hypot(this.v.x, this.v.z) > 9) {
+      this.v.multiplyScalar(-.2); this.jogado = false; this.st = 'tonto'; this.t = 1.2; burst(this.c, '#b9aecb', 18, 9, .2, .6, 12); snd('meteoro'); G.shake = Math.max(G.shake, .35); emit('parede'); this.hit(24, V()); if (!this.alive) return;
+    }
     if (this.d.voa && !['solto', 'tonto'].includes(this.st)) this.p.y = Math.max(this.p.y, floorAt(this.p.x, this.p.z, this.p.y) + this.r + .6);
+    if (this.d.voa && !this.d.treino) { const t = Math.max(P.teto, P.p.y) + 2; if (this.p.y > t) this.p.y = damp(this.p.y, t, 3, dt); } // nunca foge para onde ela ainda não alcança
     this.place(); this.draw(dt, P);
   }
   rest(dt) {
@@ -147,7 +162,8 @@ export class Enemy {
     if (this.st === 'livre') {
       const chase = P.mode === 'fly', a = this.ph * .5 * this.side + this.side;
       if (chase) w.copy(P.c).addScaledVector(fwd(P.yaw), -11).addScaledVector(right(P.yaw), this.side * 4).y += 2; else w.copy(P.c).add(V(Math.sin(a) * 13, 4 + Math.sin(this.ph) * 2, Math.cos(a) * 13));
-      w.sub(this.c); const l = w.length(); w.multiplyScalar(Math.min(l * 1.6, chase ? P.speed + 6 : 12) / (l || 1));
+      w.sub(this.c); const l = w.length(); this.cansa = Math.max(0, (this.cansa || 0) - dt); // depois do bote fica lento: é a hora de chegar perto
+      w.multiplyScalar(Math.min(l * 1.6, this.cansa ? 2 : chase ? P.speed + 6 : 11) / (l || 1));
       this.v.lerp(w, 1 - Math.exp(-2.6 * dt)); if (this.t <= 0 && dist < 24 && this.free()) this.warn(this.boss ? .5 : .65);
     } else if (this.st === 'prepara') {
       w.copy(P.v).multiplyScalar(.95).addScaledVector(to, dist < 9 ? -.5 : dist > 15 ? .8 : 0); this.v.lerp(w, 1 - Math.exp(-5 * dt));
@@ -156,7 +172,7 @@ export class Enemy {
       if (dist > 4 && !this.done && P.act?.k !== 'manobra') this.dir.lerp(to.clone().normalize(), 1 - Math.exp(-3.2 * dt)).normalize();
       this.v.copy(this.dir).multiplyScalar(this.sp);
       if (!this.done && dist < this.r + 1.25) { this.done = true; this.t = Math.min(this.t, .35); if (P.hurt(13 * this.pow, this.c, this) === 'aparou') return; }
-      if (this.t <= 0) { this.st = 'livre'; this.t = rnd(1.8, 3.4) / (this.boss ? 1.8 : 1); this.side *= -1; }
+      if (this.t <= 0) { this.st = 'livre'; this.t = rnd(2.2, 3.6) / (this.boss ? 1.8 : 1); this.side *= -1; this.cansa = this.boss ? .7 : 1.4; this.v.multiplyScalar(.15); }
     }
     this.p.addScaledVector(this.v, dt);
     this.yaw = dampAng(this.yaw, this.st !== 'prepara' && this.v.length() > 3 ? yawOf(this.v) : y, 9, dt);
@@ -164,7 +180,7 @@ export class Enemy {
 
   // Mantém distância e solta rajadas de três tiros.
   olho(dt, P, to, dist, flat, y) {
-    const w = right(y).multiplyScalar(this.side * 4.5).addScaledVector(to, dist > 26 ? .5 : dist < 13 ? -.8 : 0); w.y += (P.c.y + 3 - this.c.y) * .7; if (w.length() > 17) w.setLength(17);
+    const w = right(y).multiplyScalar(this.side * 4.5).addScaledVector(to, dist > 26 ? .5 : dist < 13 ? -.8 : 0); w.y += (P.c.y + 3 - this.c.y) * .7; const max = dist < 13 ? 5.5 : 14; if (w.length() > max) w.setLength(max);
     this.v.lerp(w, 1 - Math.exp(-2 * dt)); this.p.addScaledVector(this.v, dt); this.yaw = dampAng(this.yaw, y, 7, dt);
     if (this.st === 'livre') { if (this.t <= 0 && dist < 48 && this.free()) { this.warn(.75); this.n = 3; } }
     else if (this.t <= 0) {
@@ -198,6 +214,12 @@ export function shoot(o) {
   o.m = new T.Mesh(o.rock ? rockShot : shotGeo, o.rock ? new T.MeshLambertMaterial({ color: o.color, flatShading: true }) : new T.MeshBasicMaterial({ color: o.color }));
   o.m.scale.set(o.size, o.size, o.size * (o.rock ? 1 : 2.4)); o.m.position.copy(o.p); G.scene.add(o.m); o.life = 3.2; shots.push(o);
 }
+// Vento devolve os tiros que estão no cone à frente.
+export function blowShots(c, d) {
+  let n = 0; const q = V();
+  for (const o of shots) { q.copy(o.p).sub(c); const l = q.length(); if (!o.friendly && l < 13 && q.dot(d) / l > .45) { n++; o.friendly = true; o.home = o.src; o.turn = 5; o.v.copy(d).multiplyScalar(36); o.dmg = 20; o.life = 3; o.color = '#c5fff0'; o.m.material.color.set(o.color); } }
+  return n;
+}
 const D = V();
 export function updateShots(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {
@@ -206,7 +228,7 @@ export function updateShots(dt) {
     o.p.addScaledVector(o.v, dt); o.m.position.copy(o.p); o.m.lookAt(D.copy(o.p).add(o.v)); if (o.rock) o.m.rotateZ(G.time * 6);
     if (Math.random() < .5) burst(o.p, o.color, 1, 1, o.size * .55, .3, 0);
     let end = o.life <= 0 || o.p.y < floorAt(o.p.x, o.p.z, o.p.y) || Math.hypot(o.p.x, o.p.z) > LIMIT + 30;
-    if (o.friendly) { for (const e of G.enemies) if (e.alive && e.c.distanceTo(o.p) < e.r + .7) { e.hit(o.dmg, o.v.clone().normalize()); P.gain(3); end = true; break; } }
+    if (o.friendly) { for (const e of G.enemies) if (e.alive && e !== P.preso && !o.seen?.has(e) && e.c.distanceTo(o.p) < e.r + .7 + o.size) { o.seen?.add(e); if (o.seen) { G.stop = .06; o.home = null; } e.hit(o.dmg, o.v.clone().normalize(), { kb: o.seen ? 10 : 0 }); P.gain(3); if (!o.seen) { end = true; break; } } }
     else if (o.p.distanceTo(P.c) < o.size + .85) {
       const r = P.hurt(o.dmg, o.p, null);
       if (r === 'aparou') { o.friendly = true; o.home = o.src; o.turn = 9; o.v.multiplyScalar(-1.9); o.dmg = 28; o.life = 3; o.color = '#ffe08a'; o.m.material.color.set(o.color); }
