@@ -2,6 +2,8 @@
 
 Protótipo de mecânica de combate no chão e no ar, feito para jogar no navegador do celular (Three.js, sem etapa de build).
 
+Gráficos: Leve (padrão no celular: 30 quadros/s, resolução 1x, sem sombra projetada), Equilibrado e Bonito. As medidas ficam em `GRAF`, em `js/main.js`.
+
 Para rodar: sirva a pasta com qualquer servidor estático (`python3 -m http.server`) e abra `index.html`.
 
 | Arquivo | O que tem |

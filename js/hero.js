@@ -52,6 +52,7 @@ export function makeHero(scene) {
     const elbow = joint('elbow' + k, arm, 0, -.27, 0, [{ g: cap(.036, .17), c: SKIN, p: [0, -.11, 0] }, { g: cyl(.052, .042, .16), c: LEATHER, c2: LEATHER2, p: [0, -.13, 0] }, { g: cyl(.055, .055, .02), c: GOLD, p: [0, -.05, 0] }]);
     joint('hand' + k, elbow, 0, -.25, 0, [{ g: sph(.042), c: SKIN, p: [0, -.02, 0], s: [.8, 1.2, 1] }]);
     const leg = joint('leg' + k, pelvis, s * .085, -.04, 0, [{ g: cap(.068, .28), c: '#e5b592', c2: '#ddd0b2', p: [0, -.19, 0] }]);
+    leg.rotation.order = 'ZXY'; // dobra primeiro, abre para o lado depois
     const knee = joint('knee' + k, leg, 0, -.42, 0, [{ g: lathe([[0, -.41], [.04, -.4], [.045, -.3], [.066, -.14], [.062, .02], [.072, .05], [0, .06]]), c: LEATHER, c2: LEATHER2 }, { g: cyl(.074, .072, .025), c: GOLD, p: [0, .04, 0] }]);
     joint('foot' + k, knee, 0, -.4, 0, [{ g: cap(.046, .13), c: LEATHER, p: [0, -.04, .055], r: [Math.PI / 2, 0, 0], s: [1, 1, .8] }]);
   }
@@ -145,21 +146,25 @@ export function gait(sp) {
 }
 // u: fase do ciclo (0 = pé direito toca o chão), fw: 1 para a frente, -1 de ré, lado: passo lateral
 export function passada(u, sp, fw, lado) {
-  const { r, apoio } = gait(sp), amp = Math.min(1, sp / 1.6), c = Math.cos(u * 6.283), dip = mix(.014, .085, r) + mix(.01, .04, r) * Math.cos((u * 2 - apoio) * 6.283), pose = {};
+  // Quadril: sobe do lado que apoia, desce do outro e desliza para cima do pé de apoio. O tronco compensa em S.
+  const { r, apoio } = gait(sp), ginga = Math.cos((u - apoio / 2) * 6.283) * Math.min(1, sp / 1.6) * Math.abs(fw), bacia = -ginga * mix(.3, .22, r), desl = -ginga * mix(.06, .04, r), torce = Math.cos(u * 6.283) * mix(.22, .17, r) * Math.min(1, sp / 1.6) * Math.abs(fw);
+  const amp = Math.min(1, sp / 1.6), c = Math.cos(u * 6.283), dip = mix(.014, .085, r) + mix(.01, .04, r) * Math.cos((u * 2 - apoio) * 6.283), pose = {};
   for (const [k, off, s] of [['R', 0, -1], ['L', .5, 1]]) {
     const p = (u + off) % 1; let z, y, pe;
     if (p < apoio) { const q = p / apoio; z = mix(mix(.32, .44, r), mix(-.36, -.6, r), q); y = mix(mix(.1, .13, r), .09, Math.min(1, q * 4)) + mix(.1, .21, r) * Math.max(0, q - .5) ** 2 * 4; pe = -.22 * Math.max(0, 1 - q * 4) + mix(.5, .85, r) * Math.max(0, q - .5) * 2; }
     else { const q = (p - apoio) / (1 - apoio), a = caminho(ANDA, q), b = caminho(CORRE, q); z = mix(a[0], b[0], r); y = mix(a[1], b[1], r); pe = mix(.5, .95, r) * (1 - q) ** 1.5 - .22 * q * q; }
     z *= amp * fw; y = .09 + (y - .09) * amp;
-    const dy = QUADRIL - dip - y, D = Math.min(COXA + CANELA - .004, Math.hypot(z, dy)), acos = v => Math.acos(Math.max(-1, Math.min(1, v)));
-    const coxa = -(Math.atan2(z, dy) + acos((COXA ** 2 + D * D - CANELA ** 2) / (2 * COXA * D))), joelho = Math.PI - acos((COXA ** 2 + CANELA ** 2 - D * D) / (2 * COXA * CANELA));
-    pose['leg' + k] = [coxa, 0, s * .025 - lado * Math.cos(p * 6.283) * .45 * amp]; pose['knee' + k] = [joelho, 0, 0]; pose['foot' + k] = [pe * amp * Math.max(0, fw) - coxa - joelho, 0, 0];
+    // Os pés caem quase na mesma linha, e a perna que passa abre um pouco para não bater na outra.
+    const linha = mix(.105, p < apoio ? .055 : .055 + .035 * Math.sin((p - apoio) / (1 - apoio) * Math.PI), amp * Math.abs(fw));
+    const dy = QUADRIL - dip - y + s * .085 * Math.sin(bacia), dz = z + s * .085 * Math.sin(torce), dx = s * linha - desl - s * .085 - z * Math.sin(torce), D = Math.min(COXA + CANELA - .004, Math.hypot(dx, dz, dy)), abre = Math.atan2(dx, Math.max(.45, dy)) - bacia, acos = v => Math.acos(Math.max(-1, Math.min(1, v)));
+    const coxa = -(Math.atan2(dz, Math.hypot(dx, dy)) + acos((COXA ** 2 + D * D - CANELA ** 2) / (2 * COXA * D))), joelho = Math.PI - acos((COXA ** 2 + CANELA ** 2 - D * D) / (2 * COXA * CANELA));
+    pose['leg' + k] = [coxa, 0, abre - lado * Math.cos(p * 6.283) * .45 * amp]; pose['knee' + k] = [joelho, 0, 0]; pose['foot' + k] = [pe * amp * Math.max(0, fw) - coxa - joelho, 0, 0];
   }
   const a = amp * Math.abs(fw);
   // Braços e ombros contra as pernas; a espada vai baixa, para trás.
-  pose.pelvis = [0, c * .13 * a, Math.sin(u * 6.283) * .05 * a]; pose.chest = [mix(.05, .3, r) * fw, -c * mix(.16, .34, r) * a, 0]; pose.head = [-mix(.03, .24, r) * fw, c * mix(.06, .2, r) * a, 0];
+  pose.pelvis = [0, torce, bacia]; pose.chest = [mix(.05, .3, r) * fw, -c * mix(.24, .38, r) * a, -bacia * 1.45]; pose.head = [-mix(.03, .24, r) * fw, c * mix(.07, .22, r) * a, bacia * .4];
   pose.armL = [-c * mix(.5, .95, r) * a + .1, 0, .16]; pose.elbowL = [-mix(.35, 1.5, r) + c * .2 * a, 0, 0]; pose.armR = [c * mix(.35, .7, r) * a + mix(.05, .3, r), 0, -.24]; pose.elbowR = [-mix(.3, .75, r), 0, 0]; pose.handR = [mix(.6, 1.1, r), 0, 0];
-  return { pose, dip };
+  return { pose, dip, desl };
 }
 
 // Poses. Braço e perna: x negativo vai para a frente. Cotovelo: x negativo dobra. Joelho: x positivo dobra.

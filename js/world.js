@@ -64,8 +64,17 @@ function terrain() {
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
   g.setIndex(idx); g.computeVertexNormals();
-  const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-  m.receiveShadow = true; return m;
+  // Em blocos, para a placa de vídeo pular o que está fora da tela.
+  const mat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }), all = new T.Group(), B = N / 5;
+  for (let bj = 0; bj < N; bj += B) for (let bi = 0; bi < N; bi += B) {
+    const part = [], box = new T.Box3();
+    for (let j = bj; j < bj + B; j++) part.push(...idx.slice((j * N + bi) * 6, (j * N + bi + B) * 6));
+    for (const i of part) box.expandByPoint(V(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
+    const b = new T.BufferGeometry(); for (const k in g.attributes) b.setAttribute(k, g.attributes[k]);
+    b.setIndex(part); b.boundingBox = box; b.boundingSphere = box.getBoundingSphere(new T.Sphere());
+    const m = new T.Mesh(b, mat); m.receiveShadow = true; all.add(m);
+  }
+  return all;
 }
 
 function rockGeo(r, r2, h, seed, top, low) {
@@ -84,7 +93,7 @@ function rockGeo(r, r2, h, seed, top, low) {
   return g;
 }
 
-export const rings = [];
+export const rings = [], tufos = [];
 export function buildWorld(scene) {
   const R = seeded(77), rr = (a, b) => a + R() * (b - a);
   scene.add(terrain());
@@ -119,16 +128,21 @@ export function buildWorld(scene) {
   const inst = (geo, mat, list, shadow) => {
     const m = new T.InstancedMesh(geo, mat, list.length);
     list.forEach(([x, y, z, s], i) => m.setMatrixAt(i, M.compose(V(x, y, z), q.setFromAxisAngle(up, i * 2.4), V(s, s, s))));
-    m.castShadow = shadow; m.frustumCulled = false; scene.add(m); return m;
+    m.castShadow = shadow; m.computeBoundingSphere(); scene.add(m); return m;
   };
-  kinds.forEach((g, k) => inst(g, rockMat, trees.filter((_, i) => (i % 3 === 0) === !!k), true));
+  // Divide uma lista em quadras do mapa. Cada quadra some quando sai da tela.
+  const quadras = (geo, list, shadow, size) => {
+    const map = new Map(); for (const o of list) { const k = Math.round(o[0] / size) + ',' + Math.round(o[2] / size); if (!map.has(k)) map.set(k, []); map.get(k).push(o); }
+    return [...map.values()].map(l => inst(geo, rockMat, l, shadow));
+  };
+  kinds.forEach((g, k) => quadras(g, trees.filter((_, i) => (i % 3 === 0) === !!k), true, 110));
 
   const tuft = [], blade = new T.ConeGeometry(.07, .7, 3);
   for (let i = 0; i < 1700; i++) {
     const a = rr(0, 6.28), d = 6 + Math.sqrt(R()) * 85, x = Math.sin(a) * d, z = Math.cos(a) * d, y = ground(x, z);
     if (y > -1.5) tuft.push([x, y + .15, z, rr(.7, 1.6)]);
   }
-  inst(merge([-.25, 0, .25].map((t, i) => ({ g: blade, c: '#5b9147', c2: '#d6d977', p: [t * .6, .1, i % 2 * .1], r: [0, i, -t * 1.6] }))), rockMat, tuft, false);
+  tufos.push(...quadras(merge([-.25, 0, .25].map((t, i) => ({ g: blade, c: '#5b9147', c2: '#d6d977', p: [t * .6, .1, i % 2 * .1], r: [0, i, -t * 1.6] }))), tuft, false, 44));
 
   // Praça élfica: círculo de pedras com runas acesas.
   const stones = [], runes = [];
@@ -148,7 +162,7 @@ export function buildWorld(scene) {
     const far = i > 16, a = rr(0, 6.28), d = far ? rr(230, 330) : rr(50, 170), y = far ? rr(30, 120) : rr(62, 105), s = far ? rr(9, 20) : rr(3.5, 7);
     for (let k = 0; k < 5; k++) puffs.push([Math.sin(a) * d + (k - 2) * s * .9, y + rr(-.2, .3) * s, Math.cos(a) * d + rr(-.5, .5) * s, s * (1.15 - Math.abs(k - 2) * .28)]);
   }
-  inst(new T.IcosahedronGeometry(1, 2), new T.MeshLambertMaterial({ color: '#fff6ee', emissive: '#c79fa8', emissiveIntensity: .35 }), puffs, false);
+  inst(new T.IcosahedronGeometry(1, 1), new T.MeshLambertMaterial({ color: '#fff6ee', emissive: '#c79fa8', emissiveIntensity: .35 }), puffs, false);
 
   // Anéis de vento: recuperam fôlego e dão velocidade.
   const ringGeo = new T.TorusGeometry(3.4, .13, 6, 36);
@@ -167,7 +181,8 @@ export function buildWorld(scene) {
       vec3 c=mix(vec3(1.,.84,.68),vec3(.56,.79,.88),smoothstep(-.02,.3,h));c=mix(c,vec3(.17,.42,.72),smoothstep(.25,.95,h));
       float s=max(dot(n,sun),0.);c+=vec3(1.,.75,.4)*(pow(s,6.)*.25+pow(s,90.)*.5+smoothstep(.9985,.999,s));gl_FragColor=vec4(c,1.);}`,
   }));
-  sky.renderOrder = -1; scene.add(sky); G.sky = sky;
+  sky.renderOrder = 1; // por último: só pinta onde não há montanha na frente
+  scene.add(sky); G.sky = sky;
   scene.fog = new T.Fog('#e8d3c0', 90, 420);
   scene.add(new T.HemisphereLight('#cfe8ff', '#8a7a62', 1.5));
   const L = new T.DirectionalLight('#ffe3b8', 2.6);
@@ -180,5 +195,6 @@ export function updateWorld(dt) {
   const p = G.player.p;
   G.sun.target.position.copy(p); G.sun.position.copy(p).addScaledVector(G.sunDir, 70);
   G.sky.position.copy(G.camera.position);
+  for (const m of tufos) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < G.capim; // mato longe nem aparece
   for (const r of rings) { r.cd -= dt; r.m.material.opacity = r.cd > 0 ? .15 : .7 + Math.sin(G.time * 3) * .2; }
 }

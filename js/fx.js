@@ -54,13 +54,15 @@ export class Trail {
 }
 
 export function updateFx(dt) {
+  let vivas = 0;
   parts.forEach((o, i) => {
     if (o.life <= 0) return;
+    vivas++;
     o.life -= dt; o.v.y -= o.g * dt; o.p.addScaledVector(o.v, dt);
     const s = Math.max(0, o.life / o.max) * o.size;
     mesh.setMatrixAt(i, M.makeScale(s, s, s).setPosition(o.p)); mesh.setColorAt(i, C.set(o.c));
   });
-  mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
+  mesh.visible = vivas > 0; if (vivas) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
   for (const w of waves) {
     if (!w.m.visible) continue;
     w.t += dt; const k = w.t / w.d;

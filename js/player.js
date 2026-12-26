@@ -502,11 +502,11 @@ export class Player {
   animate(dt, held) {
     const h = this.h, a = this.act, t = G.time, m = this.mode, sp = Math.hypot(this.v.x, this.v.z);
     // wy: asa para trás, wz: asa para cima, wf: dobra da ponta
-    let pose, k = 13, lean = 0, wy = 1.2, wz = .95, wf = -1.25, wk = 9, low = 0, tip; this.bob = 0; let asym = 0;
+    let pose, k = 13, lean = 0, wy = 1.2, wz = .95, wf = -1.25, wk = 9, low = 0, tip, desl = 0; this.bob = 0; let asym = 0;
     if (m === 'ground') {
       if (sp > .35 && !this.dead) {
         const u = this.ph % 1, fw = this.v.dot(fwd(this.yaw)) / sp, lado = this.v.dot(right(this.yaw)) / sp, a = passada(u, sp, fw, lado); this.ph += dt * gait(sp).hz;
-        pose = a.pose; k = 38; this.bob = -a.dip; if (Math.floor(this.ph * 2) > Math.floor((this.ph - dt * gait(sp).hz) * 2) && sp > 2.5 && !this.act) { snd('pisa'); if (sp > 6) burst(this.p, '#d8cf9a', 2, 1.6, .07, .35, 2); }
+        pose = a.pose; k = 38; this.bob = -a.dip; desl = a.desl; if (Math.floor(this.ph * 2) > Math.floor((this.ph - dt * gait(sp).hz) * 2) && sp > 2.5 && !this.act) { snd('pisa'); if (sp > 6) burst(this.p, '#d8cf9a', 2, 1.6, .07, .35, 2); }
       } else { pose = POSES.idle(t); this.ph = 0; }
       const gira = angDiff(this.girou, this.yaw) / Math.max(dt, .001); this.roll = damp(this.roll, clamp(-gira * sp * .012, -.32, .32), 8, dt); // entra na curva
       if (held && this.asaT > .1 && !a) { pose = POSES.crouch(); low = -.38; wz = 1.2; wf = -.5; wy = .5; }
@@ -581,7 +581,7 @@ export class Player {
     this.mola = Math.max(0, this.mola - dt);
     if (this.mola > 0 && m === 'hover' && !a) { this.leanV += ((lean - this.leanX) * 190 - this.leanV * 13) * dt; this.leanX += this.leanV * dt; }
     else { this.leanX = damp(this.leanX, lean, 9, dt); this.leanV = 0; }
-    h.pose(pose, k, dt); this.asym = damp(this.asym, asym, 7, dt); h.setWing(wy, wz, wf, wk, dt, tip, this.asym); h.flow(this.v.length(), m !== 'ground', this.leanX, dt);
+    h.pose(pose, k, dt); h.J.pelvis.position.x = damp(h.J.pelvis.position.x, a ? 0 : desl, k, dt); this.asym = damp(this.asym, asym, 7, dt); h.setWing(wy, wz, wf, wk, dt, tip, this.asym); h.flow(this.v.length(), m !== 'ground', this.leanX, dt);
     h.lean.rotation.x = this.leanX; h.root.position.copy(this.c).y += this.drop + this.bob;
     h.root.rotation.set(-this.pitch + this.spinX, this.yaw + this.spinY, this.roll + this.spinZ);
     h.root.visible = !(this.inv > 0 && !a && !this.dead && Math.sin(t * 45) > .4);
@@ -592,6 +592,6 @@ export class Player {
       tr.update(m === 'fly' && (this.speed > 17 || a?.k === 'manobra'), p, V(p.x, p.y + .07, p.z));
     });
     const gy = floorAt(this.p.x, this.p.z, this.p.y); this.alt = this.p.y - gy; this.blob.position.set(this.p.x, gy + .07, this.p.z);
-    this.blob.scale.setScalar(1 + clamp(this.alt * .05, 0, 2)); this.blob.material.opacity = m === 'ground' ? .22 : .42;
+    this.blob.scale.setScalar(1 + clamp(this.alt * .05, 0, 2)); this.blob.material.opacity = m === 'ground' && G.sun.castShadow ? .22 : .42;
   }
 }
