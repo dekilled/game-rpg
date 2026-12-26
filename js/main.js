@@ -11,8 +11,10 @@ const save = (k, v) => { try { localStorage.setItem('elfa.' + k, JSON.stringify(
 const load = k => { try { return JSON.parse(localStorage.getItem('elfa.' + k)); } catch { return null; } };
 Object.assign(G.opt, { calma: matchMedia('(prefers-reduced-motion:reduce)').matches }, load('opt'));
 // Qualidade: quadros por segundo, resolução máxima, sombras e alcance do mato. No celular começa no leve, para não esquentar.
+// Aparelho com caneta (S Pen) pode dizer que o ponteiro principal é um mouse, por isso olha também o toque.
+const TOQUE = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer:coarse)').matches;
 const GRAF = { leve: { nome: 'Leve', fps: 30, res: 1, min: .7, capim: 38 }, medio: { nome: 'Equilibrado', fps: 60, res: 1.25, min: .8, sombra: 512, capim: 60 }, alto: { nome: 'Bonito', fps: 60, res: 1.75, min: .8, sombra: 1024, capim: 90 } };
-if (!GRAF[G.opt.grafico]) G.opt.grafico = matchMedia('(pointer:coarse)').matches ? 'leve' : 'alto';
+if (!GRAF[G.opt.qualidade]) G.opt.qualidade = TOQUE ? 'leve' : 'alto';
 
 const stage = $('stage'), renderer = new T.WebGLRenderer({ canvas: $('cena'), antialias: devicePixelRatio < 2 });
 renderer.shadowMap.enabled = true; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
@@ -21,8 +23,10 @@ const scene = G.scene = new T.Scene(), camera = G.camera = new T.PerspectiveCame
 const cam = G.cam = { yaw: 0, pitch: .2, dist: 6, d: 6, look: V(), fov: 60 };
 buildWorld(scene); initFx(scene); const P = G.player = new Player(scene);
 
+// Mostra o modo gráfico e os quadros que o aparelho está entregando de verdade.
+function medir(fps) { $('qps').textContent = G.opt.medidor ? GRAF[G.opt.qualidade].nome + (fps ? ` · ${Math.round(fps)} q/s` : '') : ''; }
 function qualidade() {
-  graf = GRAF[G.opt.grafico]; res = Math.min(devicePixelRatio, graf.res); G.capim = graf.capim;
+  medir(0); graf = GRAF[G.opt.qualidade]; res = Math.min(devicePixelRatio, graf.res); G.capim = graf.capim;
   G.sun.castShadow = !!graf.sombra;
   if (graf.sombra && G.sun.shadow.mapSize.x !== graf.sombra) { G.sun.shadow.mapSize.set(graf.sombra, graf.sombra); G.sun.shadow.map?.dispose(); G.sun.shadow.map = null; }
   document.querySelectorAll('.grafico').forEach(b => b.textContent = b.dataset.pre + graf.nome); resize();
@@ -204,17 +208,17 @@ function start(mode, from = 0) {
 }
 function menu() { clearAll(); P.reset(); P.p.set(0, 9, -8); P.mode = 'hover'; P.yaw = .25; G.mode = 'menu'; panel('inicio'); $('rec').textContent = load('recorde') ? `Nível ${G.nivel} · voo ${G.voo} · recorde: onda ${load('recorde')}` : ''; resize(); }
 async function full() {
-  if (!matchMedia('(pointer:coarse)').matches) return;
+  if (!TOQUE) return;
   try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { /* o giro por CSS cobre este caso */ }
   resize();
 }
-const OPTS = [['asas', 'Voar com asas (desligado: magia)'], ['trava', 'Trava de câmera automática'], ['inverter', 'Inverter subir e descer no voo'], ['girar', 'Jogar deitado (paisagem)'], ['som', 'Som'], ['calma', 'Menos tremor e efeitos de câmera']];
+const OPTS = [['asas', 'Voar com asas (desligado: magia)'], ['trava', 'Trava de câmera automática'], ['inverter', 'Inverter subir e descer no voo'], ['girar', 'Jogar deitado (paisagem)'], ['som', 'Som'], ['calma', 'Menos tremor e efeitos de câmera'], ['medidor', 'Mostrar quadros por segundo']];
 $('opcoes').innerHTML = OPTS.map(([k, t]) => `<label><span>${t}</span><input type="checkbox" id="o-${k}"></label>`).join('');
-for (const [k] of OPTS) { const e = $('o-' + k); e.checked = G.opt[k]; e.onchange = () => { G.opt[k] = e.checked; save('opt', G.opt); sujo = true; if (k === 'girar') resize(); }; }
+for (const [k] of OPTS) { const e = $('o-' + k); e.checked = G.opt[k]; e.onchange = () => { G.opt[k] = e.checked; save('opt', G.opt); sujo = true; medir(0); if (k === 'girar') resize(); }; }
 const VELS = { calma: 'Calma', media: 'Média', rapida: 'Rápida' };
 $('velocidade').onclick = () => { const k = Object.keys(VELS); G.opt.vel = k[(k.indexOf(G.opt.vel) + 1) % 3]; save('opt', G.opt); showVel(); };
 const showVel = () => $('velocidade').textContent = VELS[G.opt.vel]; showVel();
-document.querySelectorAll('.grafico').forEach(b => b.onclick = () => { const k = Object.keys(GRAF); G.opt.grafico = k[(k.indexOf(G.opt.grafico) + 1) % 3]; save('opt', G.opt); qualidade(); });
+document.querySelectorAll('.grafico').forEach(b => b.onclick = () => { const k = Object.keys(GRAF); G.opt.qualidade = k[(k.indexOf(G.opt.qualidade) + 1) % 3]; save('opt', G.opt); qualidade(); });
 qualidade();
 let certeza = 0;
 $('zerar').onclick = () => { if (Date.now() - certeza > 3000) { certeza = Date.now(); $('zerar').textContent = 'Toque de novo'; setTimeout(() => $('zerar').textContent = 'Zerar', 3000); return; } certeza = 0; Object.assign(G, { nivel: 1, xp: 0, voo: 1, vxp: 0 }); guarda(); P.fol = Math.min(P.fol, P.folMax); $('zerar').textContent = 'Zerado'; };
@@ -246,7 +250,7 @@ function loop(now) {
   const alvo = G.mode === 'menu' ? 30 : graf.fps; if (now < prox - 2) return;
   prox = Math.max(prox + 1000 / alvo, now);
   const gap = Math.max(0, (now - last) / 1000); last = now; acc += Math.min(.2, gap);
-  if (++cnt >= alvo * 2) { const fps = cnt / acc; cnt = acc = 0; if (fps < alvo * .75 && res > graf.min) { res = Math.max(graf.min, res * .82); resize(); } else if (fps < alvo * .6 && G.sun.castShadow) G.sun.castShadow = false; }
+  if (++cnt >= alvo * 2) { const fps = cnt / acc; cnt = acc = 0; medir(fps); if (fps < alvo * .75 && res > graf.min) { res = Math.max(graf.min, res * .82); resize(); } else if (fps < alvo * .6 && G.sun.castShadow) G.sun.castShadow = false; }
   G.step(Math.min(.05, gap)); G.render();
 }
 window.jogo = Object.assign(G, { start, input: I });
