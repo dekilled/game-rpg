@@ -57,7 +57,7 @@ export async function montaGuardaRoupa(h) {
   $('rMolde').onclick = tenta(async () => { const p = pecas()[lugar]; await baixa(`textura-${p.id}.png`, await molde(p)); avisa(`Pinte cada quadro do molde e traga de volta em "Usar minha textura".`); });
   $('rTex').onclick = () => pega('image/png,image/jpeg,image/webp', tenta(async f => { const p = pecas()[lugar], t = await leTextura(f); trocaTextura(p.id, t); veste(); mostra(); avisa('Textura aplicada.'); await guarda('tex:' + p.id, f); }));
   $('rSemTex').onclick = tenta(async () => { const p = pecas()[lugar]; trocaTextura(p.id); veste(); mostra(); await guarda('tex:' + p.id); });
-  $('rSalva3d').onclick = tenta(async () => { avisa('Preparando o modelo…'); await baixa('elfa-e-roupas.glb', await salvaModelo(quem.ficha, pecas())); avisa('Modelo pronto. Cada peça tem o nome da junta a que pertence.'); });
+  $('rSalva3d').onclick = tenta(async () => { avisa('Preparando o modelo…'); await baixa(`${quem.ficha.nome.toLowerCase()}-e-roupas.glb`, await salvaModelo(quem.ficha, pecas())); avisa('Modelo pronto. Cada peça tem o nome da junta a que pertence.'); });
   $('rTraz3d').onclick = () => pega('.glb,model/gltf-binary', tenta(async f => {
     if (f.size > 12e6) throw new Error('Arquivo grande demais. O limite é 12 MB.'); const o = { id: 'meu_' + Date.now().toString(36), nome: f.name.replace(/\.glb$/i, '').slice(0, 24), lugar, dados: await f.arrayBuffer() };
     let p; try { p = await traz(o); } catch (e) { throw /^(Nenhuma|Peça)/.test(e.message) ? e : new Error('Não consegui abrir esse modelo. Exporte como .glb, sem compressão.'); }

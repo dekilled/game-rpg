@@ -55,4 +55,4 @@ Cada parte tem `f` (forma), `a` (medidas), `c` e `c2` (cor embaixo e em cima), `
 
 ## Outro personagem
 
-Copie `elfa.js`, mude `altura`, `juntas`, `corpo` e `roupa`, e crie com `makeHero(cena, { ficha })`. As mesmas roupas servem. A passada foi calculada para as pernas do modelo atual, então mantenha as proporções das pernas e use `altura` para crescer ou encolher.
+Copie `elfa.js`, mude `nome`, `altura`, `juntas`, `corpo` e `roupa`, e crie com `makeHero(cena, { ficha })`. As mesmas roupas servem. A passada foi calculada para as pernas do modelo atual, então mantenha as proporções das pernas e use `altura` para crescer ou encolher.

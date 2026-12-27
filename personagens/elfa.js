@@ -9,7 +9,7 @@ const olho = s => [{ f: 'esfera', a: [.024], c: '#fffaf2', p: [s * .05, .11, .12
   { f: 'capsula', a: [.0044, .03], c: '#241a22', p: [s * .046, .1262, .1285], r: [0, s * .34, Math.PI / 2 + s * .04], liso: true }, { f: 'capsula', a: [.0036, .022], c: '#241a22', p: [s * .069, .1235, .1195], r: [0, s * .62, Math.PI / 2 + s * .02], liso: true }];
 
 export default {
-  nome: 'Elfa', altura: 1.6,
+  nome: 'Aiko', altura: 1.6,
   // junta: [de quem depende, x, y, z]. As que terminam em * existem dos dois lados (L e R), com x espelhado.
   juntas: {
     pelvis: ['', 0, .95, 0], chest: ['pelvis', 0, .13, 0], head: ['chest', 0, .42, 0],

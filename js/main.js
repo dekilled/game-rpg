@@ -28,6 +28,7 @@ let res = 1, graf, sujo = true;
 const scene = G.scene = new T.Scene(), camera = G.camera = new T.PerspectiveCamera(60, 1, .1, 900);
 const cam = G.cam = { yaw: 0, pitch: .2, dist: 6, d: 6, look: V(), fov: 60 };
 buildWorld(scene); montaObjetos(scene); montaMagias(scene); initFx(scene); const P = G.player = new Player(scene); montaGuardaRoupa(P.h);
+document.querySelectorAll('.nome').forEach(e => e.textContent = P.h.ficha.nome); // o nome vem da ficha do personagem
 
 // Mostra o modo gráfico e os quadros que o aparelho está entregando de verdade.
 function medir(fps) { $('qps').textContent = G.opt.medidor ? GRAF[G.opt.qualidade].nome + (fps ? ` · ${Math.round(fps)} q/s` : '') : ''; }
