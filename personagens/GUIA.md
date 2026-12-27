@@ -36,7 +36,32 @@ O jogo aceita uma cabeça em `.glb` com textura no lugar da atual. Não precisa 
 
 O que o jogo faz: centraliza, acerta o tamanho, reduz para até 12 mil triângulos e diminui a textura para 1024 pixels. Se vier um corpo inteiro, usa só a cabeça. Limite: 40 MB. A cabeça entra inteira, sem piscar nem mexer a boca. Fica salva só naquele aparelho.
 
-Corpo inteiro com esqueleto próprio ainda não entra.
+## Trazer o corpo inteiro
+
+O jogo aceita uma personagem inteira em `.glb`, com ou sem esqueleto. A malha dobra nas juntas do jogo, então andar, voar, rolar, nadar, golpear e a primeira pessoa funcionam com os mesmos movimentos.
+
+**O que o arquivo precisa ter**
+
+- Uma personagem só, vestida, de pé, com os braços abertos em T (ou em A) e as pernas um pouco separadas.
+- Mãos vazias e longe do corpo. Cabelo curto, sem encostar nos ombros.
+- Braços e pernas à mostra ou com roupa justa. Pano solto entre as pernas estica quando ela corre.
+- GLB com textura, sem compressão (Draco, Meshopt e KTX2 não abrem), até 60 MB.
+- Tamanho, posição e direção não importam: o jogo acerta.
+
+**O que é melhor deixar de fora:** asas, espada e saia comprida. As do jogo já se mexem sozinhas e entram por cima. Se vier tudo junto, também abre: as asas do arquivo passam a bater no lugar das do jogo, mas a saia dobra com as pernas em vez de balançar, e a espada fica dura no quadril.
+
+**Passo a passo com o Tripo3D**
+
+1. Peça ao gerador de imagens a mesma personagem em três vistas, sem asas, sem espada e sem saia. Um pedido que serve: "Mesma personagem, mesmo rosto, cabelo e proporções, em pose de T, corpo inteiro, fundo cinza liso, luz uniforme. Sem asas, sem espada e sem saia: no lugar da saia, short preto justo com o mesmo cinto. Mantenha o peitoral de metal, a malha preta de gola alta e as botas. Faça uma imagem de frente, uma de costas e uma de lado."
+2. No Tripo3D, use a entrada de várias imagens, com frente, costas e lado.
+3. Se houver redução de polígonos, algo entre 20 mil e 50 mil faces já basta. O jogo reduz para até 18 mil triângulos.
+4. Exporte em GLB. Não precisa de esqueleto: o jogo acha ombro, cotovelo, quadril e joelho pela forma. Se o arquivo tiver esqueleto com nomes do Tripo3D, Mixamo, Unreal, VRM ou Blender, o jogo usa o dele.
+5. No jogo: Guarda-roupa, toque em **Corpo**, abra "Modificar com outra ferramenta" e toque em **Trazer peça 3D**.
+6. Confira e ajuste nos botões: girar, ombros e quadril mais altos ou mais baixos, e usar a cabeça do arquivo ou a do jogo.
+
+A roupa do jogo sai ao trazer o corpo e volta quando você escolhe "Do jogo". Dá para vestir peças do jogo por cima, como a saia. O corpo fica salvo só naquele aparelho.
+
+Sobre o plano grátis do Tripo3D (visto na página deles em 27/12/2026): só exporta modelos da versão H2.5, com limite por mês, os modelos ficam públicos e o uso é não comercial. Confira antes de usar em algo que vá vender.
 
 ## Criar uma peça em arquivo
 

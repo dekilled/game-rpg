@@ -25,6 +25,7 @@ export function makeHero(scene, { ficha = elfa, altura = ficha.altura } = {}) {
     const malha = g => { const m = new T.Mesh(undefined, wingMat); m.castShadow = true; g.add(m); return m; };
     wings.push({ mirror, a, b, tip, malhas: [malha(a), malha(b)] });
   }
+  roupeiro.asas = wings;
   // As duas asas usam a mesma malha, pintada com as cores da peça escolhida.
   roupeiro.pintaAsas = ({ osso: W1, clara: W2, escura: W3, ponta }) => {
     const P1 = [{ g: cap(.036, .56), c: W1, p: [.31, 0, 0], r: [0, 0, 1.57] }], P2 = [{ g: cap(.028, .5), c: W1, p: [.28, 0, 0], r: [0, 0, 1.57] }];
@@ -50,7 +51,7 @@ export function makeHero(scene, { ficha = elfa, altura = ficha.altura } = {}) {
   return {
     root, lean, J, wings, head, ficha, roupeiro, esc: altura / MODELO, alt: altura,
     // Em primeira pessoa somem a cabeça e, voando, o tronco, que ficariam colados na câmera.
-    dentro(cabeca, tronco, bracos) { head.visible = !cabeca; if (roupeiro.malhas.chest) roupeiro.malhas.chest.visible = !tronco; if (roupeiro.capa[0]) roupeiro.capa[0].visible = !cabeca; J.armL.visible = J.armR.visible = !bracos; if (tronco) J.armR.position.set(-.34, .52, .3); else J.armR.position.set(-.185, .29, 0);
+    dentro(cabeca, tronco, bracos) { head.visible = !cabeca; roupeiro.dentro(cabeca, tronco, bracos); if (roupeiro.malhas.chest) roupeiro.malhas.chest.visible = !tronco; if (roupeiro.capa[0]) roupeiro.capa[0].visible = !cabeca; J.armL.visible = J.armR.visible = !bracos; if (tronco) J.armR.position.set(-.34, .52, .3); else J.armR.position.set(-.185, .29, 0);
       wings.forEach((w, i) => { const l = i ? -1 : 1; if (tronco) w.mirror.position.set(l * .76, .88, .12); else w.mirror.position.set(l * .06, .24, -.13); }); },
     // pose: { junta: [x, y, z] }. O que faltar volta para zero.
     pose(p, k, dt) {
@@ -62,7 +63,7 @@ export function makeHero(scene, { ficha = elfa, altura = ficha.altura } = {}) {
       wings.forEach((w, i) => { const q = i ? asym : -asym, dentro = Math.max(0, q); w.mirror.visible = G.opt.asas; w.a.rotation.set(0, wing.y + dentro * .3, wing.z - q * .22); w.b.rotation.set(0, wing.t, wing.f - dentro * .75 - q * .1); });
     },
     // 0 seco, 1 encharcado: escurece um pouco e o cabelo pesa
-    molha(q) { if (Math.abs(q - molhado) < .01 && (q || !molhado)) return; molhado = q; mat.color.setScalar(1 - .2 * q); roupeiro.pele?.color.setScalar(1 - .1 * q); wingMat.color.setScalar(1 - .16 * q); },
+    molha(q) { if (Math.abs(q - molhado) < .01 && (q || !molhado)) return; molhado = q; mat.color.setScalar(1 - .2 * q); roupeiro.pele?.color.setScalar(1 - .1 * q); wingMat.color.setScalar(1 - .16 * q); roupeiro.usa.corpo?.modelo?.forEach(m => m.mat.color.set(m.tinta).multiplyScalar(1 - .16 * q)); },
     flow(speed, airborne, leanX, dt) {
       hairLag = damp(hairLag, Math.min(1, speed / 14), 6, dt);
       const t = G.time;

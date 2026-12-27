@@ -2,7 +2,7 @@
 // Tudo que não tem textura própria vira uma malha só por junta, então trocar de roupa não pesa no celular.
 import { T, V, lerp, merge, toon, solid } from './core.js';
 
-export const LUGARES = { rosto: 'Rosto', cabelo: 'Cabelo', tronco: 'Tronco', quadril: 'Quadril', bracos: 'Braços', pes: 'Pés', costas: 'Costas', cabeca: 'Cabeça', asas: 'Asas' };
+export const LUGARES = { corpo: 'Corpo', rosto: 'Rosto', cabelo: 'Cabelo', tronco: 'Tronco', quadril: 'Quadril', bracos: 'Braços', pes: 'Pés', costas: 'Costas', cabeca: 'Cabeça', asas: 'Asas' };
 const JUNTA_DO_LUGAR = { tronco: 'chest', quadril: 'pelvis', bracos: 'elbowL', pes: 'footL', costas: 'chest', cabeca: 'head', rosto: 'head', cabelo: 'head', asas: 'chest' };
 const PINTURAS = new URL('../personagens/texturas/', import.meta.url).href, claro = new Uint8Array([176, 196, 214, 228, 240, 248, 255, 255]);
 // Sombra macia para o rosto: em degraus duros a pele fica manchada.
@@ -59,8 +59,8 @@ export class Roupeiro {
   veste(pecas, texturas = {}) {
     this.limpa(); const cobre = new Set(), porJunta = {}; this.usa = pecas;
     const poe = (j, partes) => { for (const k of juntasDe(j)) { if (!this.J[k]) throw new Error(`Junta desconhecida: ${j}`); (porJunta[k] ??= []).push(...partes); } };
-    const ativas = Object.values(pecas).filter(Boolean); for (const p of ativas) for (const n of p.cobre || []) cobre.add(n);
-    for (const j in this.ficha.corpo) poe(j, this.ficha.corpo[j].filter(d => !cobre.has(d.n)).map(forma));
+    const novo = pecas.corpo?.ossos ? pecas.corpo : null, ativas = Object.entries(pecas).filter(([l, p]) => p && l !== 'corpo' && !(novo && (novo.cabeca && (l === 'rosto' || l === 'cabelo')))).map(([, p]) => p); this.corpo = null; for (const w of this.asas || []) for (const m of w.malhas) m.visible = !novo?.asas; for (const p of ativas) for (const n of p.cobre || []) cobre.add(n);
+    for (const j in this.ficha.corpo) poe(j, this.ficha.corpo[j].filter(d => novo ? d.n === 'pescoco' && !novo.cabeca : !cobre.has(d.n)).map(forma)); if (novo) this.fazCorpo(novo);
     for (const p of ativas) {
       const tex = !p.pintura && texturas[p.id], cel = tex && celulas(p), acha = (j, i) => cel?.find(o => o.j === j && o.i === i), mat = tex && this.extra(toon({ map: tex, side: T.DoubleSide }));
       if (p.modelo) { this.modelo(p); continue; }
@@ -76,14 +76,22 @@ export class Roupeiro {
       if (p.saia) this.fazSaia(p.saia, mat, acha('saia', 0)); if (p.capa) this.fazCapa(p.capa, mat, acha('capa', 0));
     }
     for (const k in porJunta) {
+      if (!porJunta[k].length) continue;
       const m = solid(merge(porJunta[k].filter(d => !d.liso)), this.mat, k === 'head' ? .0036 : true), lisos = porJunta[k].filter(d => d.liso); this.malhas[k] = m; this.prende(this.J[k], m);
       if (lisos.length) m.add(new T.Mesh(merge(lisos), this.mat)); // olhos e boca, sem contorno
     }
   }
   pintura(nome, trazida) { const m = this.pele ||= new T.MeshToonMaterial({ vertexColors: true, gradientMap: macio }); this.pinturas ||= {}; m.map = trazida || (this.pinturas[nome] ||= carrega(PINTURAS + nome)); m.needsUpdate = true; return m; }
+  // Corpo inteiro trazido de fora: malhas que dobram, presas às juntas do jogo. Uma malha por região, para a primeira pessoa esconder o que taparia a vista.
+  fazCorpo(p) {
+    const ossos = p.ossos.map(k => this.J[k] || this.asas[k.endsWith('L') ? 0 : 1][k.startsWith('asa') ? 'a' : 'b']), esq = new T.Skeleton(ossos, p.inv), c = this.corpo = { cabeca: [], tronco: [], bracos: [], pernas: [], asas: [], esq };
+    for (const { geo, dura, mat, grupo } of p.modelo) { if (grupo === 'cabeca' && !p.cabeca) continue; const m = new T.SkinnedMesh(geo, mat); m.userData = { mantem: true, geo, dura }; m.castShadow = true; m.frustumCulled = false; this.prende(this.J.pelvis.parent, m); m.bind(esq, new T.Matrix4()); c[grupo].push(m); }
+  }
+  // Primeira pessoa: o que some, igual ao corpo do jogo.
+  dentro(cabeca, tronco, bracos) { const c = this.corpo; if (!c) return; const v = (g, on) => c[g].forEach(m => m.visible = on); v('cabeca', !cabeca); v('tronco', !tronco); v('bracos', !bracos); v('asas', this.asas[0].mirror.visible); c.bracos.forEach(m => m.geometry = tronco ? m.userData.dura : m.userData.geo); }
   extra(m) { this.extras.push(m); return m; }
   prende(pai, m) { pai.add(m); this.extras.push(m); return m; }
-  limpa() { for (const o of this.extras) { if (o.isMaterial) o.dispose(); else { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.mantem) m.geometry.dispose(); }); } } this.extras = []; this.saia = []; this.capa = []; this.fios = []; this.saiao = null; this.malhas = {}; }
+  limpa() { this.corpo?.esq.dispose(); for (const o of this.extras) { if (o.isMaterial) o.dispose(); else { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.mantem) m.geometry.dispose(); }); } } this.extras = []; this.saia = []; this.capa = []; this.fios = []; this.saiao = null; this.malhas = {}; }
   // Mecha de cabelo em elos. solto: cai rente às costas em vez de sair como rabo de cavalo.
   fazFio({ p, elo, raios, c, c2, laco, larg = 1, solto = false }) {
     let pai = this.J.head; const elos = [];
