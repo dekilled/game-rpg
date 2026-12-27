@@ -1,70 +1,28 @@
-// A elfa: corpo articulado, asas, cabelo e o misturador de poses.
+// Corpo articulado de um personagem, asas, cabelo e o misturador de poses. As formas vêm de personagens/.
 import { T, V, G, damp, merge, toon, solid } from './core.js';
+import { Roupeiro, pena } from './roupeiro.js';
+import elfa from '../personagens/elfa.js';
+import { ROUPAS } from '../personagens/roupas/indice.js';
 
-const SKIN = '#f2c4a0', HAIR = '#b8431f', HAIR2 = '#f08a3c', GREEN = '#0f6b56', GREEN2 = '#35a67c', GOLD = '#f2bf4b', LEATHER = '#6b3f35', LEATHER2 = '#94604a';
-const cap = (r, l) => new T.CapsuleGeometry(r, l, 4, 10), sph = r => new T.SphereGeometry(r, 16, 12), cyl = (a, b, h) => new T.CylinderGeometry(a, b, h, 12);
-const lathe = pts => new T.LatheGeometry(pts.map(p => new T.Vector2(...p)), 16);
-
-function feather(len, w) {
-  const s = new T.Shape(); s.moveTo(0, 0);
-  s.bezierCurveTo(w * .9, -len * .2, w * .75, -len * .8, w * .1, -len);
-  s.bezierCurveTo(-w * .55, -len * .85, -w * .6, -len * .2, 0, 0);
-  return new T.ShapeGeometry(s, 5);
-}
+const GOLD = '#f2bf4b', cap = (r, l) => new T.CapsuleGeometry(r, l, 4, 10), sph = r => new T.SphereGeometry(r, 16, 12), feather = pena;
 
 // O modelo foi desenhado com 1,79 m. A altura escolhida vira escala, e passada, alcance e armas acompanham.
 export const MODELO = 1.79;
-export function makeHero(scene, { altura = 1.6 } = {}) {
+export function makeHero(scene, { ficha = elfa, altura = ficha.altura } = {}) {
   const mat = toon(), wingMat = toon({ side: T.DoubleSide }), J = {};
   const root = new T.Group(), lean = new T.Group(), body = new T.Group();
   root.rotation.order = 'YXZ'; root.add(lean); lean.add(body); body.position.y = -1; root.scale.setScalar(altura / MODELO); scene.add(root);
-  const joint = (name, parent, x, y, z, parts) => {
-    const g = J[name] = new T.Group(); g.position.set(x, y, z); parent.add(g);
-    if (parts) g.add(solid(merge(parts), mat)); return g;
-  };
-  const pelvis = joint('pelvis', body, 0, .95, 0, [
-    { g: lathe([[.0, -.1], [.12, -.09], [.155, 0], [.12, .13], [.0, .14]]), c: GREEN, c2: GREEN2, s: [1, 1, .8] },
-    { g: new T.TorusGeometry(.128, .02, 6, 20), c: GOLD, p: [0, .09, 0], r: [Math.PI / 2, 0, 0], s: [1, .8, 1.3] },
-    { g: new T.OctahedronGeometry(.038), c: '#7dffe0', p: [0, .09, .115] }]);
-  const chest = joint('chest', pelvis, 0, .13, 0, [
-    { g: lathe([[0, -.02], [.108, 0], [.118, .1], [.152, .22], [.148, .3], [.075, .36], [0, .37]]), c: GREEN, c2: GREEN2, s: [1.08, 1, .8] },
-    { g: cyl(.044, .05, .1), c: SKIN, p: [0, .39, 0] },
-    { g: new T.TorusGeometry(.085, .015, 6, 18), c: GOLD, p: [0, .347, 0], r: [Math.PI / 2, 0, 0] },
-    { g: sph(.078), c: GOLD, c2: '#ffe39a', p: [.185, .3, 0], s: [1, .75, 1] }, { g: sph(.078), c: GOLD, c2: '#ffe39a', p: [-.185, .3, 0], s: [1, .75, 1] }]);
-  const ear = s => ({ g: new T.ConeGeometry(.034, .24, 7), c: SKIN, c2: '#ffb79c', p: [s * .2, .125, -.025], r: [-.35, 0, -s * 1.15], s: [1, 1, .5] });
-  const eye = s => [{ g: sph(.024), c: '#fffaf2', p: [s * .053, .115, .121], s: [1, 1.25, .4] }, { g: sph(.016), c: '#0d7d68', c2: '#0b2f3d', p: [s * .053, .113, .13], s: [1, 1.35, .4] },
-    { g: cap(.006, .034), c: HAIR, p: [s * .055, .158, .125], r: [0, 0, 1.57 + s * .2] }];
-  const head = joint('head', chest, 0, .42, 0, [
-    { g: sph(.135), c: SKIN, p: [0, .12, .005], s: [.93, 1.08, .97] }, { g: sph(.075), c: SKIN, p: [0, .035, .045], s: [.95, .8, .95] },
-    ear(1), ear(-1), ...eye(1), ...eye(-1), { g: cap(.006, .025), c: '#c0564f', p: [0, .03, .118], r: [0, 0, 1.57] },
-    { g: sph(.15), c: HAIR, c2: HAIR2, p: [0, .155, -.028], s: [1, 1, .98] },
-    { g: sph(.07), c: HAIR, c2: HAIR2, p: [.075, .215, .088], r: [0, 0, -.7], s: [1.1, .6, .6] }, { g: sph(.07), c: HAIR, c2: HAIR2, p: [-.075, .215, .088], r: [0, 0, .7], s: [1.1, .6, .6] },
-    { g: cap(.025, .16), c: HAIR, c2: HAIR2, p: [.118, .08, .062], r: [.1, 0, .08] }, { g: cap(.025, .16), c: HAIR, c2: HAIR2, p: [-.118, .08, .062], r: [.1, 0, -.08] },
-    { g: new T.TorusGeometry(.142, .009, 5, 24), c: GOLD, p: [0, .185, -.01], r: [1.42, 0, 0] }]);
-  // Rabo de cavalo em cadeia, para reagir ao vento.
-  const hair = []; let link = head;
-  for (let i = 0; i < 6; i++) {
-    const g = new T.Group(); g.position.set(0, i ? -.125 : .22, i ? 0 : -.15); link.add(g); link = g; hair.push(g);
-    const r = [.062, .075, .072, .06, .044, .024][i];
-    g.add(solid(merge([{ g: cap(r, .09), c: HAIR, c2: HAIR2, p: [0, -.06, 0] }, ...(i ? [] : [{ g: sph(.05), c: GOLD, s: [1, .6, 1] }])]), mat));
+  for (const k in ficha.juntas) for (const lado of k.endsWith('*') ? ['L', 'R'] : ['']) {
+    const [pai, x, y, z] = ficha.juntas[k], g = J[k.replace('*', '') + lado] = new T.Group(); g.position.set(lado === 'R' ? -x : x, y, z); (pai ? J[pai.replace('*', lado)] : body).add(g);
+    if (k === 'leg*') g.rotation.order = 'ZXY'; // dobra primeiro, abre para o lado depois
   }
-  for (const s of [1, -1]) {
-    const k = s > 0 ? 'L' : 'R';
-    const arm = joint('arm' + k, chest, s * .185, .29, 0, [{ g: cap(.043, .2), c: SKIN, p: [0, -.13, 0] }]);
-    const elbow = joint('elbow' + k, arm, 0, -.27, 0, [{ g: cap(.036, .17), c: SKIN, p: [0, -.11, 0] }, { g: cyl(.052, .042, .16), c: LEATHER, c2: LEATHER2, p: [0, -.13, 0] }, { g: cyl(.055, .055, .02), c: GOLD, p: [0, -.05, 0] }]);
-    joint('hand' + k, elbow, 0, -.25, 0, [{ g: sph(.042), c: SKIN, p: [0, -.02, 0], s: [.8, 1.2, 1] }]);
-    const leg = joint('leg' + k, pelvis, s * .085, -.04, 0, [{ g: cap(.068, .28), c: '#e5b592', c2: '#ddd0b2', p: [0, -.19, 0] }]);
-    leg.rotation.order = 'ZXY'; // dobra primeiro, abre para o lado depois
-    const knee = joint('knee' + k, leg, 0, -.42, 0, [{ g: lathe([[0, -.41], [.04, -.4], [.045, -.3], [.066, -.14], [.062, .02], [.072, .05], [0, .06]]), c: LEATHER, c2: LEATHER2 }, { g: cyl(.074, .072, .025), c: GOLD, p: [0, .04, 0] }]);
-    joint('foot' + k, knee, 0, -.4, 0, [{ g: cap(.046, .13), c: LEATHER, p: [0, -.04, .055], r: [Math.PI / 2, 0, 0], s: [1, 1, .8] }]);
-  }
-  // Saia de folhas.
-  const skirt = [];
-  for (let i = 0; i < 9; i++) {
-    const a = i / 9 * 6.283, g = new T.Group(); g.position.set(Math.sin(a) * .13, 0, Math.cos(a) * .105); g.rotation.y = a; pelvis.add(g);
-    const leaf = new T.Group(); g.add(leaf);
-    leaf.add(solid(merge([{ g: feather(.38, .125), c: GOLD, c2: i % 2 ? GREEN : GREEN2 }]), wingMat, false)); skirt.push({ g: leaf, a });
-  }
+  const { chest, head } = J, roupeiro = new Roupeiro(J, mat, wingMat, ficha);
+  // Cabelo em cadeia, para reagir ao vento.
+  const hair = [], fio = ficha.cabelo; let link = J[fio.junta];
+  fio.raios.forEach((r, i) => {
+    const g = new T.Group(); g.position.set(...(i ? [0, -fio.elo, 0] : fio.p)); link.add(g); link = g; hair.push(g);
+    g.add(solid(merge([{ g: cap(r, .09), c: fio.c, c2: fio.c2, p: [0, -.06, 0] }, ...(i ? [] : [{ g: sph(.05), c: fio.laco, s: [1, .6, 1] }])]), mat));
+  });
   const wings = [], W1 = '#fffdf4', W2 = '#a9ead6', W3 = '#1f9c8c';
   for (const s of [1, -1]) {
     const mirror = new T.Group(); mirror.scale.x = s; mirror.position.set(s * .06, .24, -.13); chest.add(mirror);
@@ -89,11 +47,12 @@ export function makeHero(scene, { altura = 1.6 } = {}) {
 
   const names = Object.keys(J), cur = {}; names.forEach(n => cur[n] = [0, 0, 0]);
   const wing = { y: 1.2, z: .95, f: -1.25, t: .3 };
-  let hairLag = 0;
+  roupeiro.veste(Object.fromEntries(Object.entries(ficha.roupa).map(([l, id]) => [l, ROUPAS.find(p => p.id === id) || null])));
+  let hairLag = 0, molhado = 0;
   return {
-    root, lean, J, wings, head, esc: altura / MODELO,
+    root, lean, J, wings, head, ficha, roupeiro, esc: altura / MODELO, alt: altura,
     // Em primeira pessoa somem a cabeça e, voando, o tronco, que ficariam colados na câmera.
-    dentro(cabeca, tronco, bracos) { head.visible = !cabeca; chest.children[0].visible = !tronco; J.armL.visible = J.armR.visible = !bracos; if (tronco) J.armR.position.set(-.34, .52, .3); else J.armR.position.set(-.185, .29, 0);
+    dentro(cabeca, tronco, bracos) { head.visible = !cabeca; if (roupeiro.malhas.chest) roupeiro.malhas.chest.visible = !tronco; if (roupeiro.capa[0]) roupeiro.capa[0].visible = !cabeca; J.armL.visible = J.armR.visible = !bracos; if (tronco) J.armR.position.set(-.34, .52, .3); else J.armR.position.set(-.185, .29, 0);
       wings.forEach((w, i) => { const l = i ? -1 : 1; if (tronco) w.mirror.position.set(l * .76, .88, .12); else w.mirror.position.set(l * .06, .24, -.13); }); },
     // pose: { junta: [x, y, z] }. O que faltar volta para zero.
     pose(p, k, dt) {
@@ -104,14 +63,19 @@ export function makeHero(scene, { altura = 1.6 } = {}) {
       // asym: na curva sem bater, a asa de dentro recolhe e a de fora se estende
       wings.forEach((w, i) => { const q = i ? asym : -asym, dentro = Math.max(0, q); w.mirror.visible = G.opt.asas; w.a.rotation.set(0, wing.y + dentro * .3, wing.z - q * .22); w.b.rotation.set(0, wing.t, wing.f - dentro * .75 - q * .1); });
     },
+    // 0 seco, 1 encharcado: escurece um pouco e o cabelo pesa
+    molha(q) { if (Math.abs(q - molhado) < .01 && (q || !molhado)) return; molhado = q; mat.color.setScalar(1 - .2 * q); wingMat.color.setScalar(1 - .16 * q); },
     flow(speed, airborne, leanX, dt) {
       hairLag = damp(hairLag, Math.min(1, speed / 14), 6, dt);
       const t = G.time;
       hair.forEach((h, i) => {
-        h.rotation.x = (i ? .02 + hairLag * .05 : .3 + hairLag * (1.15 - leanX * .85)) + Math.sin(t * (5 + hairLag * 7) - i * .9) * (.05 + hairLag * .09);
+        h.rotation.x = (i ? .02 + hairLag * .05 : .3 + hairLag * (1.15 - leanX * .85)) + Math.sin(t * (5 + hairLag * 7) - i * .9) * (.05 + hairLag * .09) * (1 - molhado * .7);
         h.rotation.z = Math.sin(t * 3.1 - i * .8) * (.04 + hairLag * .06);
       });
-      skirt.forEach(({ g, a }, i) => {
+      roupeiro.capa.forEach((g, i) => { // a capa abre com a velocidade e cai reta quando ela para
+        g.rotation.x = (i ? .015 + hairLag * .07 : .12 + hairLag * (1 - leanX * .7) * .85) * (1 - molhado * .5) + Math.sin(t * (3 + hairLag * 8) - i * .8) * (.012 + hairLag * .06); g.rotation.z = Math.sin(t * 2.3 - i * .6) * (.01 + hairLag * .02);
+      });
+      roupeiro.saia.forEach(({ g, a }, i) => {
         const legs = Math.max(0, -(Math.sin(a) > 0 ? cur.legL[0] : cur.legR[0]) * Math.cos(a));
         g.rotation.x = -.25 - legs * .8 - hairLag * .15 * (1 - Math.cos(a)) + Math.sin(t * 9 + i * 2) * .07 * hairLag;
       });

@@ -1,11 +1,14 @@
 // Laço do jogo, câmera, interface, treino e ondas.
 import { T, G, V, clamp, lerp, damp, dampAng, angDiff, fwd, yawOf, rnd } from './core.js';
 import { I, initInput, layout, view, clearInput } from './input.js';
-import { buildWorld, updateWorld, floorAt, ground, blocked, rings } from './world.js';
+import { buildWorld, updateWorld, floorAt, ground, blocked, rings, WATER } from './world.js';
 import { initFx, updateFx, startAudio, windSound, snd } from './fx.js';
 import { CONJUNTOS } from './armas.js';
+import { POSES } from './hero.js';
 import { Player, ABRE, folAt, tetoAt, maxAt, tempoAt, manaAt } from './player.js';
 import { montaObjetos, zeraObjetos, atualizaObjetos, olhar } from './objetos.js';
+import { podeSacudir } from './agua.js';
+import { montaGuardaRoupa } from './guardaroupa.js';
 import { MAGIAS, montaMagias, zeraMagias, atualizaMagias } from './magias.js';
 import { Enemy, updateShots, clearAll } from './enemies.js';
 
@@ -24,7 +27,7 @@ renderer.shadowMap.enabled = true; renderer.toneMapping = T.ACESFilmicToneMappin
 let res = 1, graf, sujo = true;
 const scene = G.scene = new T.Scene(), camera = G.camera = new T.PerspectiveCamera(60, 1, .1, 900);
 const cam = G.cam = { yaw: 0, pitch: .2, dist: 6, d: 6, look: V(), fov: 60 };
-buildWorld(scene); montaObjetos(scene); montaMagias(scene); initFx(scene); const P = G.player = new Player(scene);
+buildWorld(scene); montaObjetos(scene); montaMagias(scene); initFx(scene); const P = G.player = new Player(scene); montaGuardaRoupa(P.h);
 
 // Mostra o modo gráfico e os quadros que o aparelho está entregando de verdade.
 function medir(fps) { $('qps').textContent = G.opt.medidor ? GRAF[G.opt.qualidade].nome + (fps ? ` · ${Math.round(fps)} q/s` : '') : ''; }
@@ -79,7 +82,7 @@ function cameraOlhos(dt, entrou) {
   if (fly) alvo.set(0, .14, .3).applyQuaternion(olho.q);
   else { P.h.head.localToWorld(alvo.set(0, .13, .06)).sub(P.c).addScaledVector(fwd(cam.yaw), .08); alvo.y -= P.bob * .6; if (a) alvo.set(0, .6 - Math.sin(clamp(a.t / a.dur, 0, 1) * Math.PI) * (a.nome === 'rola' || a.toque ? .75 : .1), 0); }
   if (entrou || gira) olho.off.copy(alvo); else for (const k of ['x', 'y', 'z']) olho.off[k] = damp(olho.off[k], alvo[k], 14, dt);
-  camera.position.copy(P.c).add(olho.off); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + .3);
+  camera.position.copy(P.c).add(olho.off); camera.position.y = Math.max(camera.position.y, Math.max(ground(camera.position.x, camera.position.z), WATER) + .3);
   if (G.shake > 0 && !calma) { const s = G.shake * .1; camera.position.add(V(rnd(-s, s), rnd(-s, s), rnd(-s, s))); }
   // Bordas escurecem nos giros: ajuda contra enjoo.
   set('giro', !!a && a.nome !== 'surto', v => stage.classList.toggle('giro', v));
@@ -115,7 +118,7 @@ function updateCamera(dt) {
   for (let s = 1; s <= cam.dist; s += .6) { q.copy(cam.look).addScaledVector(back, s); if (blocked(q)) { d = Math.max(1.4, s - .7); break; } }
   cam.d = d < cam.d ? d : damp(cam.d, d, 5, dt);
   camera.position.copy(cam.look).addScaledVector(back, cam.d);
-  camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + .35);
+  camera.position.y = Math.max(camera.position.y, Math.max(ground(camera.position.x, camera.position.z), WATER) + .35);
   if (G.shake > 0 && !G.opt.calma) { const s = G.shake * .28; camera.position.add(V(rnd(-s, s), rnd(-s, s), rnd(-s, s))); }
   camera.lookAt(cam.look); if (!G.opt.calma && fly) camera.rotateZ(-P.roll * .2);
   setFov(62 + (G.opt.calma ? 0 : clamp((P.v.length() - 13) / 22, 0, 1) * 20), 1 - Math.exp(-4 * dt));
@@ -147,7 +150,7 @@ function updateHud(dt) {
   set('estol', P.mode === 'fly' ? P.aviso : 0, v => { $('estol').className = 'hud' + (v ? ' on' : '') + (v === 1 ? ' leve' : ''); $('bAsa').classList.toggle('pulsa', v > 0); if (v) $('estolT').textContent = ['', 'Subindo sem força', 'Vai perder sustentação!', 'Caindo: ganhando velocidade'][v]; });
   if (P.aviso) $('estolB').style.transform = `scaleX(${P.aviso === 3 ? 0 : P.aviso === 1 ? 1 : 1 - P.stall})`;
   set('atk', P.preso || (P.tk && P.tk.tipo !== 'item') ? 'Arremessar' : P.carrega ? 'Usar' : P.arqueira ? 'Puxar' : P.contra > 0 ? 'Contra!' : 'Atacar', v => { $('lAtaque').textContent = v; $('bAtaque').classList.toggle('pulsa', v === 'Arremessar' || v === 'Contra!'); });
-  set('uso', P.alvoUso?.acao || '', v => { $('bAcao').classList.toggle('some', !v); if (v) $('lAcao').textContent = v; });
+  set('uso', P.alvoUso?.acao || (podeSacudir(P) ? 'Sacudir' : ''), v => { $('bAcao').classList.toggle('some', !v); if (v) $('lAcao').textContent = v; });
   set('arma', P.ars.sel, v => { $('icArma').setAttribute('d', ICONES[v]); $('lArma').textContent = CONJUNTOS[v].curto || CONJUNTOS[v].nome; }); set('naMao', P.ars.naMao, v => $('bArma').classList.toggle('vazia', !v));
   set('mag', P.magia, v => { const m = MAGIAS[v]; $('icMagia').setAttribute('d', m.icone); $('bFlecha').style.setProperty('--cor', m.cor); }); set('magT', P.tk ? 'Lançar' : MAGIAS[P.magia].curto, v => $('lMagia').textContent = v);
   set('carga', P.carga > .55 && MAGIAS[P.magia].forte ? 2 : P.carga > .12 ? 1 : 0, v => $('bFlecha').classList.toggle('pulsa', v === 2));
@@ -237,7 +240,11 @@ const LESSONS = [
   ['tk_lanca', 'Telecinese', 'Deslize até MOVER. Olhe para uma pedra ou inimigo e toque para erguer. Toque de novo para lançar.'],
   ['tk_item', 'Puxe um objeto', 'Com MOVER, olhe para a poção ou a fruta na mesa, à direita, e toque. Ela vem até a mão.'],
   ['mente', 'Controle da mente', 'Deslize até MENTE, olhe para a sentinela voadora e toque. Por um tempo, ela luta por você.'],
+  ['entra_rio', 'Entre no rio', 'O rio passa logo à frente de onde ela começa. Ande até a água passar do peito.'],
+  ['nada', 'Nade', 'Use o direcional. ESQUIVA vira uma braçada forte. Na água o fôlego volta quase duas vezes mais rápido.'],
+  ['sacode', 'Sacuda as asas', 'Asa molhada pesa: gasta mais fôlego e sobe menos. Saia do rio e toque em SACUDIR, ou espere secar.'],
 ];
+const RIO1 = LESSONS.findIndex(l => l[0] === 'entra_rio');
 const ARMAS1 = LESSONS.findIndex(l => l[0] === 'embainha'), MAGIAS1 = LESSONS.findIndex(l => l[0] === 'fogo');
 const SHOOTER = ['apara', 'perfeita', 'contra', 'escudo', 'mente'];
 let lesson = 0, base = 0, waveN = 0, waveT = 0, spawnT = 0;
@@ -279,7 +286,7 @@ function waves(dt) {
 G.onDeath = () => { G.slow = 1.5; setTimeout(() => { if (P.dead && G.mode === 'combate') { $('fimTxt').textContent = `Você chegou à onda ${waveN}. Recorde: ${load('recorde') || waveN}.`; panel('fim'); } }, 1500); };
 
 function panel(id) {
-  sujo = true; G.paused = !!id && id !== 'inicio'; for (const p of ['inicio', 'pausa', 'fim']) $(p).hidden = p !== id;
+  sujo = true; G.paused = !!id && id !== 'inicio'; for (const p of ['inicio', 'pausa', 'fim', 'roupas']) $(p).hidden = p !== id;
   stage.classList.toggle('jogando', !id); if (id) clearInput(); windSound(0, false);
 }
 function start(mode, from = 0) {
@@ -303,7 +310,7 @@ document.querySelectorAll('.grafico').forEach(b => b.onclick = () => { const k =
 qualidade();
 let certeza = 0;
 $('zerar').onclick = () => { if (Date.now() - certeza > 3000) { certeza = Date.now(); $('zerar').textContent = 'Toque de novo'; setTimeout(() => $('zerar').textContent = 'Zerar', 3000); return; } certeza = 0; Object.assign(G, { nivel: 1, xp: 0, voo: 1, vxp: 0 }); guarda(); P.fol = Math.min(P.fol, P.folMax); $('zerar').textContent = 'Zerado'; };
-$('treinar').onclick = () => { start('treino'); full(); }; $('armas').onclick = () => { start('treino', ARMAS1); full(); }; $('irArmas').onclick = () => start('treino', ARMAS1); $('magias').onclick = () => { start('treino', MAGIAS1); full(); }; $('irMagias').onclick = () => start('treino', MAGIAS1); $('lutar').onclick = () => { start('combate'); full(); };
+$('treinar').onclick = () => { start('treino'); full(); }; $('armas').onclick = () => { start('treino', ARMAS1); full(); }; $('irArmas').onclick = () => start('treino', ARMAS1); $('magias').onclick = () => { start('treino', MAGIAS1); full(); }; $('irMagias').onclick = () => start('treino', MAGIAS1); $('rio').onclick = () => { start('treino', RIO1); full(); }; $('irRio').onclick = () => start('treino', RIO1); $('lutar').onclick = () => { start('combate'); full(); };
 // pointerdown: com outro dedo na tela o navegador não gera clique
 $('visao').onpointerdown = e => { e.preventDefault(); G.trocaVisao(); }; $('visao').setAttribute('aria-pressed', G.opt.olhos);
 $('pausar').onpointerdown = e => { e.preventDefault(); panel('pausa'); }; $('pausar').onclick = () => { if (!G.paused) panel('pausa'); }; $('voltar').onclick = () => { startAudio(); panel(null); };
@@ -311,6 +318,22 @@ $('irTreino').onclick = () => start('treino'); $('irCombate').onclick = $('denov
 $('dica').onpointerdown = abreDica; $('dica').onkeydown = e => { if (e.code === 'Enter') abreDica(); };
 $('pular').onpointerdown = () => { lesson++; showLesson(); }; $('pular').onkeydown = e => { if (e.code === 'Enter') { lesson++; showLesson(); } };
 document.addEventListener('visibilitychange', () => { sujo = true; if (document.hidden && G.mode !== 'menu' && !P.dead) panel('pausa'); });
+
+// ---------- guarda-roupa ----------
+// Ela fica de frente, girando com o dedo. O jogo continua parado por trás.
+const vitrine = { on: false, giro: 0, volta: null };
+G.redesenha = () => { sujo = true; };
+function abreRoupas() { vitrine.volta = G.mode === 'menu' ? 'inicio' : 'pausa'; vitrine.on = true; vitrine.giro = .35; panel('roupas'); }
+function fechaRoupas() { vitrine.on = false; const v = vitrine.volta; if (v === 'inicio') menu(); else panel(v); }
+$('irRoupas').onclick = $('irRoupas2').onclick = abreRoupas; $('rFecha').onclick = fechaRoupas;
+{ let x0 = null; const e = $('gira'), onde = ev => view.rot ? ev.clientY : ev.clientX; e.onpointerdown = ev => { x0 = onde(ev); e.setPointerCapture(ev.pointerId); }; e.onpointermove = ev => { if (x0 === null) return; vitrine.giro += (onde(ev) - x0) * .012; x0 = onde(ev); }; e.onpointerup = e.onpointercancel = () => x0 = null; }
+G.vitrine = dt => {
+  G.time += dt; const h = P.h, wide = view.w > view.h, d = wide ? 3.7 : 6.4, a = P.yaw, y = P.p.y + h.esc;
+  h.dentro(false, false, false); h.J.armR.position.set(-.185, .29, 0); h.J.armL.position.set(.185, .29, 0); h.J.armR.visible = h.J.armL.visible = h.root.visible = true;
+  h.pose(POSES.idle(G.time), 10, dt); h.J.pelvis.position.x = 0; h.setWing(1.2, .95, -1.25, 10, dt); h.lean.rotation.x = 0; h.root.position.set(P.p.x, y, P.p.z); h.root.rotation.set(0, a + vitrine.giro, 0); h.flow(1.2, false, 0, dt);
+  const s = wide ? .95 : 0, f = fwd(a), r = V(-f.z, 0, f.x); camera.near = .1; camera.position.set(P.p.x, y + .25, P.p.z).addScaledVector(f, d).addScaledVector(r, -s); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + .3);
+  camera.lookAt(V(P.p.x, y + (wide ? -.02 : -1.25), P.p.z).addScaledVector(r, -s)); setFov(42, 1); updateWorld(0);
+};
 
 // ---------- laço ----------
 G.step = real => {
@@ -329,6 +352,7 @@ G.renderer = renderer; G.render = () => renderer.render(scene, camera);
 let last = 0, prox = 0, acc = 0, cnt = 0;
 function loop(now) {
   if (G.manual) return; requestAnimationFrame(loop);
+  if (vitrine.on) { if (now >= prox - 2) { prox = Math.max(prox + 33, now); G.vitrine(.033); G.render(); } last = now; return; }
   if (G.paused) { last = now; acc = cnt = 0; if (sujo) { sujo = false; G.render(); } return; }
   const alvo = G.mode === 'menu' ? 30 : graf.fps; if (now < prox - 2) return;
   prox = Math.max(prox + 1000 / alvo, now);

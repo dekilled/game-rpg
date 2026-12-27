@@ -7,12 +7,18 @@ export const LIMIT = 185, CEIL = 125, WATER = -4;
 export const solids = [], caixas = []; // caixas: paredes, porta e móveis { x, z, hx, hz, y0, y1, rad }
 const lake = V(-70, 0, 55);
 
+// Rio: sai do lago, passa em frente à praça e vai até o pé das montanhas. O leito é cavado no terreno.
+const RIO = [[-70, 55], [-44, 32], [-20, 41], [2, 44], [30, 36], [62, 12], [96, -4], [128, -30]];
+export function distRio(x, z) {
+  let m = 1e9; for (let i = 1; i < RIO.length; i++) { const [a, b] = RIO[i - 1], u = RIO[i][0] - a, v = RIO[i][1] - b, t = clamp(((x - a) * u + (z - b) * v) / (u * u + v * v), 0, 1); m = Math.min(m, Math.hypot(x - a - u * t, z - b - v * t)); } return m;
+}
 function shape(x, z) {
   const d = Math.hypot(x, z);
   let h = (noise(x * .02 + 9, z * .02 + 4) - .5) * 16 + (noise(x * .07, z * .07) - .5) * 3;
   h *= smooth(26, 70, d);
   h -= 14 * (1 - smooth(14, 44, Math.hypot(x - lake.x, z - lake.z)));
   h += smooth(150, 235, d) * (45 + noise(x * .025 + 40, z * .025) * 75);
+  h = Math.min(h, lerp(-6.3, h, smooth(3.5, 17, distRio(x, z))));
   return h;
 }
 for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) H[j * (N + 1) + i] = shape(i * CELL - HALF, j * CELL - HALF);
@@ -24,9 +30,9 @@ export function ground(x, z) {
   return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
 }
 const radAt = (s, y) => s.r * lerp(s.k, 1, clamp((y - s.y0) / (s.y1 - s.y0), 0, 1));
-// Altura do piso sob um ponto. Sem y, ignora as plataformas.
-export function floorAt(x, z, y = -99) {
-  let f = Math.max(ground(x, z), WATER);
+// Altura do piso sob um ponto. Sem y, ignora as plataformas. fundo: quanto dá para afundar na água, em metros.
+export function floorAt(x, z, y = -99, fundo = 0) {
+  let f = Math.max(ground(x, z), WATER - fundo);
   for (const s of solids) if (y >= s.y1 - 1.3 && s.y1 > f && Math.hypot(x - s.x, z - s.z) < s.r) f = s.y1;
   for (const b of caixas) if (!b.fora && y >= b.y1 - (b.sobe ?? .5) && b.y1 > f && Math.abs(x - b.x) < b.hx + .15 && Math.abs(z - b.z) < b.hz + .15) f = b.y1;
   return f;
@@ -100,13 +106,27 @@ function rockGeo(r, r2, h, seed, top, low) {
   return g;
 }
 
+// Superfície da água só onde o terreno está abaixo dela, numa malha única. Mais clara no raso.
+let aguaTex;
+function agua() {
+  const pos = [], col = [], uv = [], c = new T.Color(), raso = new T.Color('#a6efdc'), fundo = new T.Color('#2f93ad'), n = N + 1;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const o = j * n + i, k = [o, o + n, o + 1, o + 1, o + n, o + n + 1]; if (Math.min(H[o], H[o + 1], H[o + n], H[o + n + 1]) > WATER) continue;
+    for (const q of k) { const x = q % n * CELL - HALF, z = (q / n | 0) * CELL - HALF; pos.push(x, WATER, z); uv.push(x / 11, z / 11); c.copy(raso).lerp(fundo, smooth(0, 3, WATER - H[q])); col.push(c.r, c.g, c.b); }
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new T.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d'), r = seeded(5); x.fillStyle = '#d9e6ea'; x.fillRect(0, 0, 128, 128); x.lineCap = 'round';
+  for (let i = 0; i < 26; i++) { const a = r() * 128, b = r() * 128, l = 8 + r() * 20; x.strokeStyle = i % 3 ? '#ffffff' : '#c3d8df'; x.lineWidth = 1.5 + r() * 2; for (const dx of [-128, 0, 128]) for (const dy of [-128, 0, 128]) { x.beginPath(); x.moveTo(a + dx - l, b + dy); x.quadraticCurveTo(a + dx, b + dy + (i % 2 ? 7 : -7), a + dx + l, b + dy); x.stroke(); } }
+  aguaTex = new T.CanvasTexture(cv); aguaTex.wrapS = aguaTex.wrapT = T.RepeatWrapping; aguaTex.colorSpace = T.SRGBColorSpace;
+  return new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, map: aguaTex, transparent: true, opacity: .74, emissive: '#1b5866', emissiveIntensity: .35 }));
+}
+
 export const rings = [], tufos = [];
 export function buildWorld(scene) {
   const R = seeded(77), rr = (a, b) => a + R() * (b - a);
   scene.add(terrain());
 
-  const water = new T.Mesh(new T.CircleGeometry(60, 40), new T.MeshLambertMaterial({ color: '#5fc4c9', transparent: true, opacity: .82, emissive: '#1b5866', emissiveIntensity: .5 }));
-  water.rotation.x = -Math.PI / 2; water.position.set(lake.x, WATER, lake.z); scene.add(water);
+  scene.add(agua());
 
   const rockMat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }), trees = [];
   const put = (geo, x, y, z) => { const m = new T.Mesh(geo, rockMat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); };
@@ -124,7 +144,7 @@ export function buildWorld(scene) {
   });
   for (let i = 0; i < 260; i++) {
     const a = rr(0, 6.28), d = rr(38, 175), x = Math.sin(a) * d, z = Math.cos(a) * d, y = ground(x, z);
-    if (y > -2 && y < 34) trees.push([x, y - .2, z, rr(.8, 1.7)]);
+    if (y > -2 && y < 34 && distRio(x, z) > 9) trees.push([x, y - .2, z, rr(.8, 1.7)]);
   }
   // Duas espécies: pinheiros azulados e copas douradas.
   const cone = (r, h) => new T.ConeGeometry(r, h, 7), ico = r => new T.IcosahedronGeometry(r, 0), trunk = new T.CylinderGeometry(.16, .3, 2.4, 5);
@@ -154,7 +174,7 @@ export function buildWorld(scene) {
   // Praça élfica: círculo de pedras com runas acesas.
   const stones = [], runes = [];
   for (let i = 0; i < 10; i++) {
-    const a = i / 10 * 6.28, x = Math.sin(a) * 25, z = Math.cos(a) * 25, h = 3.4 + (i % 3) * 1.1;
+    const a = (i + .5) / 10 * 6.28, x = Math.sin(a) * 25, z = Math.cos(a) * 25, h = 3.4 + (i % 3) * 1.1;
     stones.push({ g: new T.BoxGeometry(1.5, h, .9), c: '#a59cad', c2: '#e6dccf', p: [x, h / 2 - .3, z], r: [0, a, (i % 2 - .5) * .09] });
     runes.push({ g: new T.OctahedronGeometry(.3), c: '#7dffe0', p: [x * .977, h * .62, z * .977], r: [0, a, 0], s: [.7, 1.8, .4] });
     solids.push({ x, z, r: .95, y0: -2, y1: h - .3, k: 1 });
@@ -203,5 +223,6 @@ export function updateWorld(dt) {
   G.sun.target.position.copy(p); G.sun.position.copy(p).addScaledVector(G.sunDir, 70);
   G.sky.position.copy(G.camera.position);
   for (const m of tufos) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < G.capim; // mato longe nem aparece
+  aguaTex.offset.set(Math.sin(G.time * .25) * .05, G.time * .035 % 1);
   for (const r of rings) { r.cd -= dt; r.m.material.opacity = r.cd > 0 ? .15 : .7 + Math.sin(G.time * 3) * .2; }
 }

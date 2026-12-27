@@ -14,7 +14,7 @@ export function layout() {
   if (antes !== view.rot && base) clearInput(); // o palco girou: as posições dos dedos não valem mais
   view.w = view.rot ? innerHeight : innerWidth;
   view.h = view.rot ? innerWidth : innerHeight;
-  stage.style.width = view.w + 'px'; stage.style.height = view.h + 'px';
+  stage.classList.toggle('deitado', view.w > view.h); stage.style.width = view.w + 'px'; stage.style.height = view.h + 'px';
   stage.style.transform = view.rot ? `translateX(${innerWidth}px) rotate(90deg)` : '';
 }
 const local = e => view.rot ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.clientY];

@@ -10,13 +10,19 @@ Para rodar: sirva a pasta com qualquer servidor estático (`python3 -m http.serv
 | --- | --- |
 | `js/player.js` | Movimento, voo, acrobacias, golpes, guarda e esquiva |
 | `js/enemies.js` | Inimigos, IA e projéteis |
-| `js/hero.js` | Modelo da elfa e poses |
+| `personagens/` | Corpo, cabelo e roupas, só dados. Formato e troca de texturas e modelos em `personagens/GUIA.md` |
+| `js/roupeiro.js` | Monta corpo e roupas a partir dos dados, molde de textura, entrada e saída de `.glb` |
+| `js/guardaroupa.js` | Tela de guarda-roupa e arquivos trazidos pelo jogador |
+| `js/agua.js` | Entrar na água, nadar, molhar, secar e sacudir as asas |
+| `js/hero.js` | Esqueleto, asas, cabelo e poses |
 | `js/world.js` | Cenário, anéis de vento e colisão |
 | `js/input.js` | Toque, gestos, tela girada e teclado |
 | `js/main.js` | Câmera (terceira e primeira pessoa), interface, treino e ondas |
 | `js/fx.js` | Partículas, rastros e som |
 
 `lib/three.module.min.js` é o Three.js 0.160.0 (licença MIT em `lib/three.LICENSE`).
+
+`lib/gltf/` são os módulos GLTFLoader, GLTFExporter e BufferGeometryUtils do three.js r160 (MIT), carregados só ao trazer ou baixar um modelo.
 
 ## Outros personagens
 

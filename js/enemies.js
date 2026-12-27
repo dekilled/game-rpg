@@ -89,7 +89,7 @@ export class Enemy {
     if (this.frio > 0) { this.frio -= dt; if (Math.random() < .12) burst(this.c, '#dff4ff', 1, 2, .08, .5, 5); }
     if (this.st === 'erguido') { if (this.dono?.tk?.o !== this) { this.st = 'solto'; this.t = 1; return false; } this.v.set(0, 0, 0); this.tilt = Math.sin(G.time * 3) * .2; this.yaw += dt * 1.2; this.place(); this.draw(dt); return true; }
     if (this.gelo > 0 && this.st === 'gelado') {
-      this.gelo = Math.max(1e-6, this.gelo - dt); const f = floorAt(this.p.x, this.p.z, this.p.y + 1) + (this.d.voa ? this.r * .7 : 0);
+      this.gelo = Math.max(1e-6, this.gelo - dt); const f = floorAt(this.p.x, this.p.z, this.p.y + 1, this.d.voa ? 0 : 1.4) + (this.d.voa ? this.r * .7 : 0);
       if (!this.d.treino && this.p.y > f) { this.v.y -= 22 * dt; this.p.y += this.v.y * dt; if (this.p.y <= f) { this.p.y = f; const v = -this.v.y; this.v.set(0, 0, 0); if (v > 9) { this.hit(Math.min(30, v), V()); return true; } } }
       if (this.gelo <= 1e-6) this.descongela(); this.place(); this.draw(dt); return true;
     }
@@ -130,7 +130,7 @@ export class Enemy {
     if (this.st === 'solto') {
       this.v.y -= 15 * dt; this.p.addScaledVector(this.v, dt); this.tilt += dt * 9;
       if (this.jogado) for (const e of G.enemies) if (e !== this && e.alive && e.c.distanceTo(this.c) < e.r + this.r + .4) { this.jogado = false; const d = this.v.clone().normalize(); G.stop = .1; G.shake = .4; e.hit(26, d, { kb: 14 }); this.v.multiplyScalar(-.25); this.hit(22, d); if (!this.alive) return; break; }
-      const f = floorAt(this.p.x, this.p.z, this.p.y + 1) + (this.d.voa ? this.r * .7 : 0);
+      const f = floorAt(this.p.x, this.p.z, this.p.y + 1, this.d.voa ? 0 : 1.4) + (this.d.voa ? this.r * .7 : 0);
       if (this.p.y <= f) {
         const v = this.v.y; this.p.y = f; this.v.set(0, 0, 0); this.st = 'tonto'; this.t = .6; const forte = v < -20 || this.jogado; this.jogado = false;
         if (forte) {
@@ -155,7 +155,7 @@ export class Enemy {
   }
   rest(dt) {
     this.v.multiplyScalar(Math.exp(-4 * dt)); if (this.d.voa && this.st === 'tonto') this.v.y -= 6 * dt; this.p.addScaledVector(this.v, dt);
-    this.p.y = this.d.voa ? Math.max(this.p.y, floorAt(this.p.x, this.p.z, this.p.y) + this.r * .7) : floorAt(this.p.x, this.p.z, this.p.y + 1);
+    this.p.y = this.d.voa ? Math.max(this.p.y, floorAt(this.p.x, this.p.z, this.p.y) + this.r * .7) : floorAt(this.p.x, this.p.z, this.p.y + 1, this.d.voa ? 0 : 1.4);
     if (this.t <= 0) { this.st = 'livre'; this.t = rnd(.6, 1.4); }
   }
 
@@ -180,7 +180,7 @@ export class Enemy {
       }
     } else if (this.t <= 0) { this.st = 'livre'; this.t = rnd(1.4, 2.6) / (this.boss ? 1.5 : 1); }
     const f = fwd(this.yaw); this.v.set(damp(this.v.x, f.x * go, 6, dt), 0, damp(this.v.z, f.z * go, 6, dt));
-    this.p.addScaledVector(this.v, dt); const fl = floorAt(this.p.x, this.p.z, this.p.y + 1); this.p.y = this.p.y > fl + .2 ? Math.max(fl, this.p.y - 20 * dt) : fl;
+    this.p.addScaledVector(this.v, dt); const fl = floorAt(this.p.x, this.p.z, this.p.y + 1, this.d.voa ? 0 : 1.4); this.p.y = this.p.y > fl + .2 ? Math.max(fl, this.p.y - 20 * dt) : fl;
   }
 
   // Persegue pelo ar, avisa e mergulha em linha: dá para esquivar com tonneau ou looping.

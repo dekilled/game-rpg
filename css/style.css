@@ -91,6 +91,13 @@ button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid
 .folha input{appearance:none;flex:none;width:50px;height:28px;margin:0;border-radius:14px;background:radial-gradient(circle at 14px 50%,#fffaf0 10px,#0000 11px) #ffffff30}
 .folha input:checked{background:radial-gradient(circle at 36px 50%,#fffaf0 10px,#0000 11px) #2ca78f}
 summary{min-height:44px;line-height:44px;color:var(--sol)}ul{margin:0;padding-left:18px}li{margin-bottom:6px;font-size:15px}
-@media(min-width:700px) and (min-aspect-ratio:1/1){#inicio{padding:0 6vw 9vh;justify-content:center;background:linear-gradient(90deg,#0b2529b8,#0b252900 60%)}}
+@media(min-width:700px) and (min-aspect-ratio:1/1){#inicio{padding:0 6vw 4vh;justify-content:center;background:linear-gradient(90deg,#0b2529b8,#0b252900 60%)}}
 @media(prefers-reduced-motion:reduce){#mira i,#dor.on{animation:none}.b.pulsa{animation:none;background:#c98512}}
-#inicio .acoes{max-width:400px}
+#inicio .acoes{max-width:470px}@media(max-height:420px){#inicio h1{font-size:42px}#inicio p{margin:4px 0 12px}#inicio .acoes button{min-height:46px;padding:0 16px}#inicio small{margin-top:6px}}
+
+#roupas{inset:0;display:flex;flex-direction:column}#gira{flex:1;touch-action:none;display:grid;place-items:end center;padding:10px;font-size:14px;text-shadow:0 1px 3px #0b2529}
+#armario{height:56%;overflow-y:auto;touch-action:pan-y;padding:14px 18px 0;background:#0d3b3cf2;border-radius:18px 18px 0 0}#armario h2{font-size:24px;line-height:1.1;margin-bottom:8px}
+#armario .acoes button{min-height:44px;padding:0 16px;font-size:16px}#rConj button[aria-pressed=true]{background:var(--sol)}#armario button:disabled{opacity:.45}
+.peca{padding:3px 0}.peca button{min-width:52px;font-size:22px}.peca span{flex:1;text-align:center;line-height:1.15}.peca small{display:block;font-size:13px;opacity:.8}.peca.sel b{color:var(--sol)}
+#armario p{margin:4px 0 8px}#armario #rAviso{flex:1;align-self:center;margin:0;font-size:15px;line-height:1.2;color:var(--jade);min-height:22px}#rAviso.mal{color:#ffb3a3}#armario .mods{margin-bottom:10px}#armario .fim{position:sticky;bottom:0;padding:8px 0 14px;background:#0d3b3c}
+.deitado #roupas{flex-direction:row}.deitado #armario{height:100%;width:min(400px,50%);border-radius:18px 0 0 18px}

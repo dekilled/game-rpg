@@ -53,7 +53,7 @@
   <section class="panel" id="inicio">
     <h1>Elfa dos Ventos</h1>
     <p>Voe, faça acrobacias e lute no chão e no céu.</p>
-    <div class="acoes"><button id="treinar" class="forte">Treinar manobras</button><button id="armas">Armas e objetos</button><button id="magias">Magias</button><button id="lutar">Combate</button></div>
+    <div class="acoes"><button id="treinar" class="forte">Treinar manobras</button><button id="armas">Armas e objetos</button><button id="magias">Magias</button><button id="rio">Rio</button><button id="irRoupas">Guarda-roupa</button><button id="lutar">Combate</button></div>
     <button class="grafico" data-pre="Gráficos: ">Gráficos</button>
     <small id="rec"></small>
   </section>
@@ -76,11 +76,26 @@
         <li><b>Fôlego:</b> é o vigor do corpo. Quanto mais força ou velocidade, mais gasta: machado cansa mais que espada, looping mais que rolar, golpe forte na guarda mais que fraco. Subir de nível dá mais fôlego e alivia os gastos. Sem fôlego, golpe e guarda ficam fracos.</li>
         <li><b>Magias:</b> no botão de magia, tocar lança, segurar carrega e deslizar troca. Flecha de luz, bola de fogo que explode e queima, gelo que deixa lento ou congela, raio que salta entre inimigos, telecinese que ergue e lança, e controle da mente. Todas gastam mana, que volta sozinha e com cristais.</li>
         <li><b>Objetos:</b> perto de baú, item ou porta aparece o botão com a mão. O item fica na mão: Colocar deixa na mesa, na pedra ou no chão, e Usar consome. A porta também fecha.</li>
+        <li><b>Rio:</b> ela entra andando, e onde não dá pé ela nada. Esquiva vira braçada. A água fresca devolve o fôlego quase duas vezes mais rápido. Cair na água não machuca. Asa molhada cansa mais e sobe menos: toque em Sacudir ou espere secar.</li>
         <li><b>Na hora certa:</b> guarda apara e devolve tiros, esquiva desacelera o tempo. Logo depois, Atacar vira contragolpe.</li>
         <li><b>Câmera:</b> tocar em Alvo prende ou solta. Deslizar Alvo para os lados troca de inimigo. O olho, ao lado da pausa, liga a primeira pessoa.</li>
         <li><b>Teclado:</b> WASD, Espaço asa, C desce, Shift voo, J ataque, K e setas esquiva, L guarda, G agarra, O rajada, I magia, Y troca de magia, Q alvo, U vendaval, V visão, R guarda ou saca, T troca de arma, E usa.</li>
       </ul></details>
-    <div class="acoes"><button id="voltar" class="forte">Continuar</button><button id="irTreino">Treino</button><button id="irArmas">Armas e objetos</button><button id="irMagias">Magias</button><button id="irCombate">Combate</button><button id="sair">Sair</button></div>
+    <div class="acoes"><button id="voltar" class="forte">Continuar</button><button id="irTreino">Treino</button><button id="irArmas">Armas e objetos</button><button id="irMagias">Magias</button><button id="irRio">Rio</button><button id="irRoupas2">Guarda-roupa</button><button id="irCombate">Combate</button><button id="sair">Sair</button></div>
+  </section>
+  <section class="panel" id="roupas" hidden>
+    <div id="gira" aria-hidden="true"><span>Arraste para girar</span></div>
+    <div id="armario">
+      <h2>Guarda-roupa</h2>
+      <div id="rConj" class="acoes"></div>
+      <div id="rLugares"></div>
+      <details><summary>Modificar com outra ferramenta</summary>
+        <p id="rPeca"></p>
+        <div class="acoes mods"><button id="rMolde" hidden>Baixar molde de textura</button><button id="rTex">Usar minha textura</button><button id="rSemTex" hidden>Tirar textura</button><button id="rSalva3d" hidden>Baixar modelo 3D</button><button id="rTraz3d">Trazer peça 3D</button><button id="rApaga" hidden>Apagar esta peça</button></div>
+        <ul><li><b>Textura:</b> escolha a peça, baixe o molde, pinte os quadros em qualquer editor de imagem e traga de volta.</li><li><b>Modelo:</b> baixe o .glb, abra no Blender, faça a peça por cima do manequim e exporte em .glb. O nome do objeto precisa ter a junta, como <i>capa_chest</i>. O que começa com <i>corpo</i> é ignorado.</li><li>O que você trouxer fica salvo só neste aparelho.</li></ul>
+      </details>
+      <div class="acoes fim"><button id="rFecha" class="forte">Pronto</button><p id="rAviso" role="status"></p></div>
+    </div>
   </section>
   <section class="panel folha" id="fim" hidden>
     <h2>A elfa caiu</h2><p id="fimTxt"></p>

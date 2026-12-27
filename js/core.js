@@ -53,18 +53,18 @@ export function solid(geo, mat, outline = true) {
 // Junta várias formas numa malha só, com cor por vértice.
 // parte: { g: geometria, c: cor, c2: cor no topo, p: posição, r: rotação, s: escala }
 export function merge(parts, flat = false) {
-  const pos = [], nor = [], col = [];
+  const pos = [], nor = [], col = [], uv = [];
   const a = new T.Color(), b = new T.Color(), k = new T.Color(), v = V(), n = V();
   const M = new T.Matrix4(), N = new T.Matrix3(), q = new T.Quaternion(), e = new T.Euler();
-  for (const { g, c, c2, p = [0, 0, 0], r = [0, 0, 0], s = 1 } of parts) {
+  for (const { g, c, c2, p = [0, 0, 0], r = [0, 0, 0], s = 1, cel } of parts) { // cel: pedaço da textura { u, v, t }
     const geo = g.index ? g.toNonIndexed() : g;
     if (flat) geo.computeVertexNormals();
     geo.computeBoundingBox();
-    const { min, max } = geo.boundingBox, P = geo.attributes.position, R = geo.attributes.normal;
+    const { min, max } = geo.boundingBox, P = geo.attributes.position, R = geo.attributes.normal, U = cel && geo.attributes.uv; const plano = cel && (!U || geo.type === 'ShapeGeometry' || g.type === 'ShapeGeometry');
     M.compose(V(...p), q.setFromEuler(e.set(...r)), Array.isArray(s) ? V(...s) : V(s, s, s));
     N.getNormalMatrix(M); a.set(c); b.set(c2 ?? c);
     for (let i = 0; i < P.count; i++) {
-      v.fromBufferAttribute(P, i);
+      v.fromBufferAttribute(P, i); if (cel) { const x = plano ? (v.x - min.x) / (max.x - min.x || 1) : U.getX(i), y = plano ? (v.y - min.y) / (max.y - min.y || 1) : U.getY(i); uv.push(cel.u + clamp(x, .01, .99) * cel.t, cel.v + clamp(y, .01, .99) * (cel.th || cel.t)); }
       k.copy(a).lerp(b, (v.y - min.y) / (max.y - min.y || 1));
       v.applyMatrix4(M); n.fromBufferAttribute(R, i).applyMatrix3(N).normalize();
       pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z); col.push(k.r, k.g, k.b);
@@ -73,6 +73,6 @@ export function merge(parts, flat = false) {
   const out = new T.BufferGeometry();
   out.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
-  out.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  out.setAttribute('color', new T.Float32BufferAttribute(col, 3)); if (uv.length * 3 === pos.length * 2) out.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   return out;
 }
