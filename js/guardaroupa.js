@@ -4,7 +4,7 @@ import { LUGARES, molde, abreModelo, salvaModelo } from './roupeiro.js';
 import { ROUPAS, CONJUNTOS } from '../personagens/roupas/indice.js';
 
 const $ = id => document.getElementById(id), trazidas = [], texturas = {}; // trazidas: peças que vieram de arquivo
-const tudo = () => [...ROUPAS, ...trazidas], doLugar = l => [null, ...tudo().filter(p => p.lugar === l)];
+const tudo = () => [...ROUPAS, ...trazidas], doLugar = l => [...(l === 'cabelo' || l === 'asas' ? [] : [null]), ...tudo().filter(p => p.lugar === l)];
 let quem, lugar = 'tronco', avisoT;
 
 // Arquivos trazidos ficam guardados só neste aparelho.
@@ -13,8 +13,8 @@ const guarda = async (k, v) => { const b = await banco(); await new Promise((ok,
 const guardados = async () => { const b = await banco(), l = await new Promise((ok, erro) => { const s = b.transaction('mods').objectStore('mods'), k = s.getAllKeys(), v = s.getAll(); v.onsuccess = () => ok(k.result.map((n, i) => [n, v.result[i]])); v.onerror = () => erro(v.error); }); b.close(); return l; };
 
 // A peça escolhida em cada lugar. Quem não tem escolha salva usa a roupa da ficha.
-const escolha = () => G.opt.roupa ||= { ...quem.ficha.roupa };
-export const pecas = () => Object.fromEntries(Object.keys(LUGARES).map(l => [l, doLugar(l).find(p => p?.id === escolha()[l]) || null]));
+const escolha = () => G.opt.roupa = { ...quem.ficha.roupa, ...G.opt.roupa };
+export const pecas = () => Object.fromEntries(Object.keys(LUGARES).map(l => [l, doLugar(l).find(p => p?.id === escolha()[l]) || (l === 'cabelo' || l === 'asas' ? doLugar(l)[0] : null)]));
 export function veste() { quem.roupeiro.veste(pecas(), texturas); G.redesenha?.(); }
 
 async function leTextura(blob) {
@@ -42,16 +42,16 @@ async function preparaBaixar() {
 function troca(l, id) { escolha()[l] = id; G.guardaOpt?.(); veste(); mostra(); }
 function mostra() {
   const s = escolha(), usa = pecas(), alvo = usa[lugar];
-  for (const b of $('rConj').children) { const c = CONJUNTOS[b.dataset.c]; b.setAttribute('aria-pressed', Object.keys(LUGARES).every(l => (s[l] || '') === c[l])); }
+  for (const b of $('rConj').children) { const c = CONJUNTOS[b.dataset.c]; b.setAttribute('aria-pressed', Object.keys(c).every(l => (s[l] || '') === c[l])); }
   for (const l in LUGARES) { const e = $('r_' + l); e.querySelector('b').textContent = usa[l]?.nome || 'Nada'; e.classList.toggle('sel', l === lugar); }
   $('rPeca').textContent = alvo ? `${LUGARES[lugar]}: ${alvo.nome}` : `${LUGARES[lugar]}: nada vestido`;
-  const cor = alvo && !alvo.modelo; $('rMolde').disabled = $('rTex').disabled = !cor; $('rSemTex').hidden = !(cor && texturas[alvo.id]); $('rApaga').hidden = !alvo?.modelo;
+  const cor = alvo && !alvo.modelo && !alvo.asas; $('rMolde').disabled = $('rTex').disabled = !cor; $('rSemTex').hidden = !(cor && texturas[alvo.id]); $('rApaga').hidden = !alvo?.modelo;
 }
 
 export async function montaGuardaRoupa(h) {
   quem = h; const pega = (acc, f) => { const i = document.createElement('input'); i.type = 'file'; i.accept = acc; i.onchange = () => i.files[0] && f(i.files[0]); i.click(); };
   $('rConj').innerHTML = Object.keys(CONJUNTOS).map(c => `<button data-c="${c}">${c}</button>`).join('');
-  $('rConj').onclick = e => { const c = CONJUNTOS[e.target.dataset?.c]; if (c) { G.opt.roupa = { ...c }; G.guardaOpt?.(); veste(); mostra(); } };
+  $('rConj').onclick = e => { const c = CONJUNTOS[e.target.dataset?.c]; if (c) { G.opt.roupa = { ...escolha(), ...c }; G.guardaOpt?.(); veste(); mostra(); } };
   $('rLugares').innerHTML = Object.entries(LUGARES).map(([l, n]) => `<div class="linha peca" id="r_${l}" data-l="${l}"><button data-n="-1" aria-label="${n}: anterior">‹</button><span><small>${n}</small><b></b></span><button data-n="1" aria-label="${n}: próxima">›</button></div>`).join('');
   $('rLugares').onclick = e => { const r = e.target.closest('.peca'); if (!r) return; lugar = r.dataset.l; const n = +e.target.dataset.n; if (!n) return mostra(); const l = doLugar(lugar), i = Math.max(0, l.findIndex(p => (p?.id || '') === escolha()[lugar])); troca(lugar, l[(i + n + l.length) % l.length]?.id || ''); };
   $('rMolde').onclick = tenta(async () => { const p = pecas()[lugar]; await baixa(`textura-${p.id}.png`, await molde(p)); avisa(`Pinte cada quadro do molde e traga de volta em "Usar minha textura".`); });

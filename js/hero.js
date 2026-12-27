@@ -1,10 +1,10 @@
 // Corpo articulado de um personagem, asas, cabelo e o misturador de poses. As formas vêm de personagens/.
-import { T, V, G, damp, merge, toon, solid } from './core.js';
+import { T, G, damp, merge, toon } from './core.js';
 import { Roupeiro, pena } from './roupeiro.js';
 import elfa from '../personagens/elfa.js';
 import { ROUPAS } from '../personagens/roupas/indice.js';
 
-const GOLD = '#f2bf4b', cap = (r, l) => new T.CapsuleGeometry(r, l, 4, 10), sph = r => new T.SphereGeometry(r, 16, 12), feather = pena;
+const cap = (r, l) => new T.CapsuleGeometry(r, l, 4, 10), feather = pena;
 
 // O modelo foi desenhado com 1,79 m. A altura escolhida vira escala, e passada, alcance e armas acompanham.
 export const MODELO = 1.79;
@@ -17,25 +17,23 @@ export function makeHero(scene, { ficha = elfa, altura = ficha.altura } = {}) {
     if (k === 'leg*') g.rotation.order = 'ZXY'; // dobra primeiro, abre para o lado depois
   }
   const { chest, head } = J, roupeiro = new Roupeiro(J, mat, wingMat, ficha);
-  // Cabelo em cadeia, para reagir ao vento.
-  const hair = [], fio = ficha.cabelo; let link = J[fio.junta];
-  fio.raios.forEach((r, i) => {
-    const g = new T.Group(); g.position.set(...(i ? [0, -fio.elo, 0] : fio.p)); link.add(g); link = g; hair.push(g);
-    g.add(solid(merge([{ g: cap(r, .09), c: fio.c, c2: fio.c2, p: [0, -.06, 0] }, ...(i ? [] : [{ g: sph(.05), c: fio.laco, s: [1, .6, 1] }])]), mat));
-  });
-  const wings = [], W1 = '#fffdf4', W2 = '#a9ead6', W3 = '#1f9c8c';
+  const wings = [];
   for (const s of [1, -1]) {
     const mirror = new T.Group(); mirror.scale.x = s; mirror.position.set(s * .06, .24, -.13); chest.add(mirror);
     const a = new T.Group(), b = new T.Group(); mirror.add(a); a.add(b); b.position.x = .62;
+    const tip = new T.Object3D(); tip.position.set(1.45, -.35, 0); b.add(tip);
+    const malha = g => { const m = new T.Mesh(undefined, wingMat); m.castShadow = true; g.add(m); return m; };
+    wings.push({ mirror, a, b, tip, malhas: [malha(a), malha(b)] });
+  }
+  // As duas asas usam a mesma malha, pintada com as cores da peça escolhida.
+  roupeiro.pintaAsas = ({ osso: W1, clara: W2, escura: W3, ponta }) => {
     const P1 = [{ g: cap(.036, .56), c: W1, p: [.31, 0, 0], r: [0, 0, 1.57] }], P2 = [{ g: cap(.028, .5), c: W1, p: [.28, 0, 0], r: [0, 0, 1.57] }];
     for (let i = 0; i < 7; i++) P1.push({ g: feather(.62 + i * .035, .1), c: W3, c2: W2, p: [.05 + i * .095, 0, -.012 - i * .003], r: [0, 0, .04 + i * .02] });
     for (let i = 0; i < 6; i++) P1.push({ g: feather(.34, .09), c: W2, c2: W1, p: [.05 + i * .11, .01, .008 + i * .002], r: [0, 0, .05] });
-    for (let i = 0; i < 10; i++) P2.push({ g: feather(.86 + Math.sin(i / 9 * 2.6) * .32, .092), c: i > 6 ? GOLD : W3, c2: W2, p: [.02 + i * .058, 0, -.012 - i * .003], r: [0, 0, .16 + i * .128] });
+    for (let i = 0; i < 10; i++) P2.push({ g: feather(.86 + Math.sin(i / 9 * 2.6) * .32, .092), c: i > 6 ? ponta : W3, c2: W2, p: [.02 + i * .058, 0, -.012 - i * .003], r: [0, 0, .16 + i * .128] });
     for (let i = 0; i < 7; i++) P2.push({ g: feather(.42, .085), c: W2, c2: W1, p: [.02 + i * .08, .01, .008 + i * .002], r: [0, 0, .12 + i * .15] });
-    for (const [g, p] of [[a, P1], [b, P2]]) { const m = new T.Mesh(merge(p), wingMat); m.castShadow = true; g.add(m); }
-    const tip = new T.Object3D(); tip.position.set(1.45, -.35, 0); b.add(tip);
-    wings.push({ mirror, a, b, tip });
-  }
+    [P1, P2].forEach((p, i) => { const g = merge(p); wings[0].malhas[i].geometry.dispose(); for (const w of wings) w.malhas[i].geometry = g; });
+  };
   // Alternativa sem asas: voo por magia, com halos de runas.
   const magic = new T.Group(), halos = [], hm = new T.MeshBasicMaterial({ color: '#8dffe4', transparent: true, opacity: .85, side: T.DoubleSide, depthWrite: false });
   chest.add(magic); magic.position.set(0, .22, -.3);
@@ -68,10 +66,12 @@ export function makeHero(scene, { ficha = elfa, altura = ficha.altura } = {}) {
     flow(speed, airborne, leanX, dt) {
       hairLag = damp(hairLag, Math.min(1, speed / 14), 6, dt);
       const t = G.time;
-      hair.forEach((h, i) => {
-        h.rotation.x = (i ? .02 + hairLag * .05 : .3 + hairLag * (1.15 - leanX * .85)) + Math.sin(t * (5 + hairLag * 7) - i * .9) * (.05 + hairLag * .09) * (1 - molhado * .7);
-        h.rotation.z = Math.sin(t * 3.1 - i * .8) * (.04 + hairLag * .06);
+      for (const { elos, solto } of roupeiro.fios) elos.forEach((h, i) => {
+        const cai = i ? .02 + hairLag * .05 : solto ? .04 + hairLag * (.95 - leanX * .8) : .3 + hairLag * (1.15 - leanX * .85);
+        h.rotation.x = cai + Math.sin(t * (5 + hairLag * 7) - i * .9) * (solto ? .015 + hairLag * .06 : .05 + hairLag * .09) * (1 - molhado * .7);
+        h.rotation.z = Math.sin(t * 3.1 - i * .8) * ((solto ? .012 : .04) + hairLag * (solto ? .03 : .06));
       });
+      roupeiro.moveSaiao(hairLag, t, dt);
       roupeiro.capa.forEach((g, i) => { // a capa abre com a velocidade e cai reta quando ela para
         g.rotation.x = (i ? .015 + hairLag * .07 : .12 + hairLag * (1 - leanX * .7) * .85) * (1 - molhado * .5) + Math.sin(t * (3 + hairLag * 8) - i * .8) * (.012 + hairLag * .06); g.rotation.z = Math.sin(t * 2.3 - i * .6) * (.01 + hairLag * .02);
       });

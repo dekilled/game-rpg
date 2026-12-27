@@ -2,8 +2,9 @@
 
 Nada de corpo ou roupa está dentro do código do jogo. São arquivos de dados nesta pasta:
 
-- `elfa.js`: medidas, juntas, corpo base (com top e short simples) e cabelo.
-- `roupas/viajante.js`, `guerreira.js`, `rio.js`: as peças.
+- `elfa.js`: medidas, juntas e corpo base (com top e short simples).
+- `roupas/viajante.js`, `guerreira.js`, `rio.js`, `alada.js`: as peças.
+- `roupas/cabelos.js`: cabelos e cores das asas.
 - `roupas/indice.js`: a lista do que aparece no guarda-roupa e os conjuntos prontos.
 
 ## Trocar sem mexer em arquivo nenhum
@@ -31,12 +32,15 @@ Juntas: `pelvis`, `chest`, `head`, `armL/R`, `elbowL/R`, `handL/R`, `legL/R`, `k
 } }
 ```
 
-- `lugar`: `tronco`, `quadril`, `bracos`, `pes`, `costas` ou `cabeca`.
-- `cobre`: partes do corpo que somem debaixo da peça: `torso`, `top`, `pescoco`, `short`, `barriga`, `coxa`, `barra`, `canela`, `pe`.
+- `lugar`: `tronco`, `quadril`, `bracos`, `pes`, `costas`, `cabeca`, `cabelo` ou `asas`.
+- `cobre`: partes do corpo que somem debaixo da peça: `torso`, `top`, `pescoco`, `short`, `barriga`, `coxa`, `barra`, `canela`, `pe`, `iris`.
 - `partes`: por junta. `*` no fim vale para os dois lados.
 - `saia: { n, comp, larg, raio, c, c2, reta }` e `capa: { p, elos, elo, larg, c, c2 }` criam as partes que balançam.
+- `saiao: { comp, raio, abre, fenda, bico, c, c2 }`: saia comprida de pano, que acompanha as pernas. `fenda` é a abertura na frente e `bico` alonga as pontas.
+- `fios: [{ p, elo, raios, larg, solto, c, c2 }]`: mechas de cabelo que balançam.
+- `asas: { osso, clara, escura, ponta }`: as quatro cores das penas.
 
-Cada parte tem `f` (forma), `a` (medidas), `c` e `c2` (cor embaixo e em cima), `p` (posição a partir da junta), `r` (rotação em radianos) e `s` (escala).
+Cada parte tem `f` (forma), `a` (medidas), `c` e `c2` (cor embaixo e em cima), `p` (posição a partir da junta), `r` (rotação em radianos) e `s` (escala). `liso: true` tira o contorno preto, bom para detalhes pequenos do rosto.
 
 | forma | medidas |
 |---|---|
@@ -51,4 +55,4 @@ Cada parte tem `f` (forma), `a` (medidas), `c` e `c2` (cor embaixo e em cima), `
 
 ## Outro personagem
 
-Copie `elfa.js`, mude `altura`, `juntas`, `corpo` e `cabelo`, e crie com `makeHero(cena, { ficha })`. As mesmas roupas servem. A passada foi calculada para as pernas do modelo atual, então mantenha as proporções das pernas e use `altura` para crescer ou encolher.
+Copie `elfa.js`, mude `altura`, `juntas`, `corpo` e `roupa`, e crie com `makeHero(cena, { ficha })`. As mesmas roupas servem. A passada foi calculada para as pernas do modelo atual, então mantenha as proporções das pernas e use `altura` para crescer ou encolher.

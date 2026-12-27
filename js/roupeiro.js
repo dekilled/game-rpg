@@ -2,8 +2,8 @@
 // Tudo que não tem textura própria vira uma malha só por junta, então trocar de roupa não pesa no celular.
 import { T, V, merge, toon, solid } from './core.js';
 
-export const LUGARES = { tronco: 'Tronco', quadril: 'Quadril', bracos: 'Braços', pes: 'Pés', costas: 'Costas', cabeca: 'Cabeça' };
-const JUNTA_DO_LUGAR = { tronco: 'chest', quadril: 'pelvis', bracos: 'elbowL', pes: 'footL', costas: 'chest', cabeca: 'head' };
+export const LUGARES = { tronco: 'Tronco', quadril: 'Quadril', bracos: 'Braços', pes: 'Pés', costas: 'Costas', cabeca: 'Cabeça', cabelo: 'Cabelo', asas: 'Asas' };
+const JUNTA_DO_LUGAR = { tronco: 'chest', quadril: 'pelvis', bracos: 'elbowL', pes: 'footL', costas: 'chest', cabeca: 'head', cabelo: 'head', asas: 'chest' };
 
 export function pena(len, w) {
   const s = new T.Shape(); s.moveTo(0, 0);
@@ -22,11 +22,11 @@ const forma = d => { const f = FORMAS[d.f]; if (!f) throw new Error(`Forma desco
 const juntasDe = k => k.endsWith('*') ? [k.slice(0, -1) + 'L', k.slice(0, -1) + 'R'] : [k];
 
 // Uma célula do molde de textura para cada parte da peça. Os dois lados do corpo dividem a mesma célula.
-export function celulas(peca) { const l = []; for (const j in peca.partes) peca.partes[j].forEach((d, i) => l.push({ j, i, nome: d.n || `${j.replace('*', '')} ${i + 1}`, c: d.c })); if (peca.saia) l.push({ j: 'saia', i: 0, nome: 'saia', c: peca.saia.c }); if (peca.capa) l.push({ j: 'capa', i: 0, nome: 'capa', c: peca.capa.c }); const n = Math.ceil(Math.sqrt(l.length || 1)); return l.map((o, k) => ({ ...o, u: k % n / n, v: 1 - (Math.floor(k / n) + 1) / n, t: 1 / n })); }
+export function celulas(peca) { const l = []; for (const j in peca.partes) peca.partes[j].forEach((d, i) => l.push({ j, i, nome: d.n || `${j.replace('*', '')} ${i + 1}`, c: d.c })); if (peca.saia) l.push({ j: 'saia', i: 0, nome: 'saia', c: peca.saia.c }); if (peca.saiao) l.push({ j: 'saiao', i: 0, nome: 'saia', c: peca.saiao.c }); if (peca.capa) l.push({ j: 'capa', i: 0, nome: 'capa', c: peca.capa.c }); const n = Math.ceil(Math.sqrt(l.length || 1)); return l.map((o, k) => ({ ...o, u: k % n / n, v: 1 - (Math.floor(k / n) + 1) / n, t: 1 / n })); }
 
 export class Roupeiro {
   // h: { J, mat } do personagem. ficha: os dados do corpo.
-  constructor(J, mat, dupla, ficha) { Object.assign(this, { J, mat, dupla, ficha, malhas: {}, extras: [], saia: [], capa: [], usa: {} }); this.repouso = {}; }
+  constructor(J, mat, dupla, ficha) { Object.assign(this, { J, mat, dupla, ficha, malhas: {}, extras: [], saia: [], capa: [], fios: [], saiao: null, usa: {} }); this.repouso = {}; }
   // pecas: { lugar: peça }. texturas: { id: Texture }
   veste(pecas, texturas = {}) {
     this.limpa(); const cobre = new Set(), porJunta = {}; this.usa = pecas;
@@ -40,13 +40,52 @@ export class Roupeiro {
         const l = p.partes[j].slice(0, LIM).map((d, i) => ({ ...forma(d), cel: acha(j, i), ...(tex ? { c: '#fff', c2: '#fff' } : {}) }));
         if (!tex) poe(j, l); else for (const k of juntasDe(j)) this.prende(this.J[k], solid(merge(l), mat));
       }
+      if (p.saiao) this.fazSaiao(p.saiao, mat, acha('saiao', 0)); for (const f of p.fios || []) this.fazFio(f); if (p.asas) this.pintaAsas?.(p.asas);
       if (p.saia) this.fazSaia(p.saia, mat, acha('saia', 0)); if (p.capa) this.fazCapa(p.capa, mat, acha('capa', 0));
     }
-    for (const k in porJunta) { const m = solid(merge(porJunta[k]), this.mat); this.malhas[k] = m; this.prende(this.J[k], m); }
+    for (const k in porJunta) {
+      const m = solid(merge(porJunta[k].filter(d => !d.liso)), this.mat), lisos = porJunta[k].filter(d => d.liso); this.malhas[k] = m; this.prende(this.J[k], m);
+      if (lisos.length) m.add(new T.Mesh(merge(lisos), this.mat)); // olhos e boca, sem contorno
+    }
   }
   extra(m) { this.extras.push(m); return m; }
   prende(pai, m) { pai.add(m); this.extras.push(m); return m; }
-  limpa() { for (const o of this.extras) { if (o.isMaterial) o.dispose(); else { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.mantem) m.geometry.dispose(); }); } } this.extras = []; this.saia = []; this.capa = []; this.malhas = {}; }
+  limpa() { for (const o of this.extras) { if (o.isMaterial) o.dispose(); else { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.mantem) m.geometry.dispose(); }); } } this.extras = []; this.saia = []; this.capa = []; this.fios = []; this.saiao = null; this.malhas = {}; }
+  // Mecha de cabelo em elos. solto: cai rente às costas em vez de sair como rabo de cavalo.
+  fazFio({ p, elo, raios, c, c2, laco, larg = 1, solto = false }) {
+    let pai = this.J.head; const elos = [];
+    raios.forEach((r, i) => {
+      const g = new T.Group(); g.position.set(...(i ? [0, -elo, 0] : p)); if (i) pai.add(g); else this.prende(pai, g); pai = g; elos.push(g);
+      g.add(solid(merge([{ g: new T.CapsuleGeometry(r, .09, 4, 10), c, c2: solto ? c : c2, p: [0, -.06, 0], s: [larg, 1, solto ? .62 : 1] }, ...(laco && !i ? [{ g: new T.SphereGeometry(.05, 16, 12), c: laco, s: [1, .6, 1] }] : [])]), this.mat));
+    });
+    this.fios.push({ elos, solto });
+  }
+  // Saia comprida: um pano só, que as pernas empurram por dentro. fenda: abertura na frente. bico: pontas da frente mais longas.
+  fazSaiao(d, mat, cel) {
+    const C = 22, L = 8, n = (C + 1) * (L + 1), pos = new Float32Array(n * 3), cor = new Float32Array(n * 3), uv = new Float32Array(n * 2), idx = [], a = new T.Color(cel ? '#fff' : d.c), b = new T.Color(cel ? '#fff' : d.c2), k = new T.Color();
+    for (let i = 0; i <= C; i++) for (let j = 0; j <= L; j++) {
+      const o = i * (L + 1) + j; k.copy(b).lerp(a, j / L * .75 + (i % 2) * .07); cor.set([k.r, k.g, k.b], o * 3); if (cel) uv.set([cel.u + (.01 + i / C * .98) * cel.t, cel.v + (.99 - j / L * .98) * cel.t], o * 2);
+      if (i < C && j < L) idx.push(o, o + 1, o + L + 1, o + 1, o + L + 2, o + L + 1);
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(cor, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(idx); g.boundingSphere = new T.Sphere(V(0, -.4, 0), 1.3);
+    const m = new T.Mesh(g, mat || this.dupla); m.castShadow = true; this.prende(this.J.pelvis, m); this.saiao = { d, g, C, L, r: new Float32Array(n).fill(-1) };
+  }
+  // vento: 0 a 1. Cada coluna do pano desce medindo onde as pernas estão, sem mudar de comprimento.
+  moveSaiao(vento, t, dt) {
+    const s = this.saiao; if (!s) return; const { d, g, C, L, r } = s, P = g.attributes.position.array, J = this.J, pernas = ['L', 'R'].map(l => { const h = J['leg' + l], q = V(0, -.42, 0).applyQuaternion(h.quaternion).add(h.position), pe = V(0, -.4, 0).applyQuaternion(J['knee' + l].quaternion).applyQuaternion(h.quaternion).add(q); return [h.position, q, pe]; });
+    const lado = (d.fenda || 0) * .5, k = 1 - Math.exp(-16 * dt);
+    for (let i = 0; i <= C; i++) {
+      const u = i / C, f = Math.abs(u - .5) * 2, longo = d.comp + d.bico * Math.max(0, f - .5) * 2; let y = .085, ant = 0;
+      for (let j = 0; j <= L; j++) {
+        const o = i * (L + 1) + j, q = j / L, seg = longo / L, a = (d.fenda ? .32 : 0) + lado * q + u * (6.2832 - 2 * lado * q), sx = Math.sin(a), sz = Math.cos(a), base = 1 / Math.hypot(sx / d.raio[0], sz / d.raio[1]); let alvo = base + d.abre * q + (i % 2 && i < C ? -.012 : .006) * q * 1.5;
+        const arco = q * longo; for (const [h, m, e] of pernas) { const w = Math.min(1, arco / .42), z = Math.min(1, Math.max(0, (arco - .42) / .4)), x = arco < .42 ? h.x + (m.x - h.x) * w : m.x + (e.x - m.x) * z, zz = arco < .42 ? h.z + (m.z - h.z) * w : m.z + (e.z - m.z) * z; alvo = Math.max(alvo, x * sx + zz * sz + .088 - q * .012); }
+        alvo += q * q * (vento * .1 * (1 - sz) + Math.sin(t * (2 + vento * 7) - j * .8 + i * .7) * (.006 + vento * .035));
+        let v = r[o] < 0 ? alvo : r[o] + (alvo - r[o]) * k; if (j) { const lim = seg * .94; v = Math.min(ant + lim, Math.max(ant - lim, v)); y -= Math.sqrt(Math.max(0, seg * seg - (v - ant) ** 2)); } r[o] = ant = v;
+        P[o * 3] = sx * v; P[o * 3 + 1] = y; P[o * 3 + 2] = sz * v;
+      }
+    }
+    g.attributes.position.needsUpdate = true; g.computeVertexNormals();
+  }
   fazSaia({ n, comp, larg, raio, c, c2, reta }, mat, cel) {
     for (let i = 0; i < n; i++) {
       const a = i / n * 6.283, g = new T.Group(), f = new T.Group(); g.position.set(Math.sin(a) * raio[0], 0, Math.cos(a) * raio[1]); g.rotation.y = a; g.add(f);
