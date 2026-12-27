@@ -322,18 +322,18 @@ document.addEventListener('visibilitychange', () => { sujo = true; if (document.
 
 // ---------- guarda-roupa ----------
 // Ela fica de frente, girando com o dedo. O jogo continua parado por trás.
-const vitrine = { on: false, giro: 0, volta: null };
+const vitrine = { on: false, giro: 0, perto: 0, volta: null };
 G.redesenha = () => { sujo = true; };
 function abreRoupas() { vitrine.volta = G.mode === 'menu' ? 'inicio' : 'pausa'; vitrine.on = true; vitrine.giro = .35; panel('roupas'); }
 function fechaRoupas() { vitrine.on = false; const v = vitrine.volta; if (v === 'inicio') menu(); else panel(v); }
 $('irRoupas').onclick = $('irRoupas2').onclick = abreRoupas; $('rFecha').onclick = fechaRoupas;
 { let x0 = null; const e = $('gira'), onde = ev => view.rot ? ev.clientY : ev.clientX; e.onpointerdown = ev => { x0 = onde(ev); e.setPointerCapture(ev.pointerId); }; e.onpointermove = ev => { if (x0 === null) return; vitrine.giro += (onde(ev) - x0) * .012; x0 = onde(ev); }; e.onpointerup = e.onpointercancel = () => x0 = null; }
 G.vitrine = dt => {
-  G.time += dt; const h = P.h, wide = view.w > view.h, d = wide ? 3.7 : 6.4, a = P.yaw, y = P.p.y + h.esc;
+  G.time += dt; const h = P.h, wide = view.w > view.h, p = vitrine.perto += ((G.olhaRosto ? 1 : 0) - vitrine.perto) * Math.min(1, dt * 7), d = lerp(wide ? 3.7 : 6.4, wide ? 1.25 : 2.1, p), a = P.yaw, y = P.p.y + h.esc;
   h.dentro(false, false, false); h.J.armR.position.set(-.185, .29, 0); h.J.armL.position.set(.185, .29, 0); h.J.armR.visible = h.J.armL.visible = h.root.visible = true;
   h.pose(POSES.idle(G.time), 10, dt); h.J.pelvis.position.x = 0; h.setWing(1.2, .95, -1.25, 10, dt); h.lean.rotation.x = 0; h.root.position.set(P.p.x, y, P.p.z); h.root.rotation.set(0, a + vitrine.giro, 0); h.flow(1.2, false, 0, dt);
-  const s = wide ? .95 : 0, f = fwd(a), r = V(-f.z, 0, f.x); camera.near = .1; camera.position.set(P.p.x, y + .25, P.p.z).addScaledVector(f, d).addScaledVector(r, -s); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + .3);
-  camera.lookAt(V(P.p.x, y + (wide ? -.02 : -1.25), P.p.z).addScaledVector(r, -s)); setFov(42, 1); updateWorld(0);
+  const s = wide ? lerp(.95, .32, p) : 0, f = fwd(a), r = V(-f.z, 0, f.x); camera.near = .1; camera.position.set(P.p.x, y + lerp(.25, .5, p), P.p.z).addScaledVector(f, d).addScaledVector(r, -s); camera.position.y = Math.max(camera.position.y, ground(camera.position.x, camera.position.z) + .3);
+  camera.lookAt(V(P.p.x, y + lerp(wide ? -.02 : -1.25, wide ? .5 : .08, p), P.p.z).addScaledVector(r, -s)); setFov(42, 1); updateWorld(0);
 };
 
 // ---------- laço ----------

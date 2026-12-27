@@ -12,6 +12,7 @@ Para rodar: sirva a pasta com qualquer servidor estático (`python3 -m http.serv
 | `js/enemies.js` | Inimigos, IA e projéteis |
 | `personagens/` | Corpo, cabelo e roupas, só dados. Formato e troca de texturas e modelos em `personagens/GUIA.md` |
 | `js/roupeiro.js` | Monta corpo e roupas a partir dos dados, molde de textura, entrada e saída de `.glb` |
+| `js/cabeca.js` | Cabeça pronta em `.glb` (Tripo3D e parecidos): encaixa, corta e deixa leve |
 | `js/guardaroupa.js` | Tela de guarda-roupa e arquivos trazidos pelo jogador |
 | `js/agua.js` | Entrar na água, nadar, molhar, secar e sacudir as asas |
 | `js/hero.js` | Esqueleto, asas, cabelo e poses |

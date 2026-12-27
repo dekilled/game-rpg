@@ -62,7 +62,7 @@ export function makeHero(scene, { ficha = elfa, altura = ficha.altura } = {}) {
       wings.forEach((w, i) => { const q = i ? asym : -asym, dentro = Math.max(0, q); w.mirror.visible = G.opt.asas; w.a.rotation.set(0, wing.y + dentro * .3, wing.z - q * .22); w.b.rotation.set(0, wing.t, wing.f - dentro * .75 - q * .1); });
     },
     // 0 seco, 1 encharcado: escurece um pouco e o cabelo pesa
-    molha(q) { if (Math.abs(q - molhado) < .01 && (q || !molhado)) return; molhado = q; mat.color.setScalar(1 - .2 * q); wingMat.color.setScalar(1 - .16 * q); },
+    molha(q) { if (Math.abs(q - molhado) < .01 && (q || !molhado)) return; molhado = q; mat.color.setScalar(1 - .2 * q); roupeiro.pele?.color.setScalar(1 - .1 * q); wingMat.color.setScalar(1 - .16 * q); },
     flow(speed, airborne, leanX, dt) {
       hairLag = damp(hairLag, Math.min(1, speed / 14), 6, dt);
       const t = G.time;

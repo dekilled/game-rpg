@@ -4,7 +4,8 @@ import guerreira from './guerreira.js';
 import rio from './rio.js';
 import alada from './alada.js';
 import cabelos from './cabelos.js';
-export const ROUPAS = [...viajante, ...guerreira, ...rio, ...alada, ...cabelos];
+import rostos from './rostos.js';
+export const ROUPAS = [...viajante, ...guerreira, ...rio, ...alada, ...cabelos, ...rostos];
 // O cabelo não muda com o conjunto: é escolhido à parte. Sem asas na lista, ficam as que ela já usa.
 export const CONJUNTOS = {
   Viajante: { tronco: 'tunica', quadril: 'saia_folhas', bracos: 'bracadeiras', pes: 'botas', costas: '', cabeca: 'tiara', asas: 'asas_mata' },

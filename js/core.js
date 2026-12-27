@@ -41,12 +41,11 @@ grad.minFilter = grad.magFilter = T.NearestFilter; grad.needsUpdate = true;
 export const toon = (o = {}) => new T.MeshToonMaterial({ vertexColors: true, gradientMap: grad, ...o });
 
 const outlineMat = new T.MeshBasicMaterial({ color: 0x1c1626, side: T.BackSide });
-outlineMat.onBeforeCompile = s => {
-  s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * 0.011;');
-};
+const contorno = (m, e) => { m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${e.toFixed(4)};`); }; m.customProgramCacheKey = () => 'contorno' + e; return m; };
+contorno(outlineMat, .011); const finos = {};
 export function solid(geo, mat, outline = true) {
   const m = new T.Mesh(geo, mat); m.castShadow = true;
-  if (outline) m.add(new T.Mesh(geo, outlineMat));
+  if (outline) m.add(new T.Mesh(geo, outline === true ? outlineMat : finos[outline] ||= contorno(outlineMat.clone(), outline))); // outline: true ou a espessura
   return m;
 }
 

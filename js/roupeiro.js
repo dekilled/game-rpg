@@ -1,9 +1,12 @@
 // Veste um personagem: transforma os dados do corpo e das roupas em malhas presas às juntas.
 // Tudo que não tem textura própria vira uma malha só por junta, então trocar de roupa não pesa no celular.
-import { T, V, merge, toon, solid } from './core.js';
+import { T, V, lerp, merge, toon, solid } from './core.js';
 
-export const LUGARES = { tronco: 'Tronco', quadril: 'Quadril', bracos: 'Braços', pes: 'Pés', costas: 'Costas', cabeca: 'Cabeça', cabelo: 'Cabelo', asas: 'Asas' };
-const JUNTA_DO_LUGAR = { tronco: 'chest', quadril: 'pelvis', bracos: 'elbowL', pes: 'footL', costas: 'chest', cabeca: 'head', cabelo: 'head', asas: 'chest' };
+export const LUGARES = { rosto: 'Rosto', cabelo: 'Cabelo', tronco: 'Tronco', quadril: 'Quadril', bracos: 'Braços', pes: 'Pés', costas: 'Costas', cabeca: 'Cabeça', asas: 'Asas' };
+const JUNTA_DO_LUGAR = { tronco: 'chest', quadril: 'pelvis', bracos: 'elbowL', pes: 'footL', costas: 'chest', cabeca: 'head', rosto: 'head', cabelo: 'head', asas: 'chest' };
+const PINTURAS = new URL('../personagens/texturas/', import.meta.url).href, claro = new Uint8Array([176, 196, 214, 228, 240, 248, 255, 255]);
+// Sombra macia para o rosto: em degraus duros a pele fica manchada.
+export const macio = new T.DataTexture(claro, 8, 1, T.RedFormat); macio.minFilter = macio.magFilter = T.LinearFilter; macio.needsUpdate = true;
 
 export function pena(len, w) {
   const s = new T.Shape(); s.moveTo(0, 0);
@@ -15,8 +18,31 @@ const FORMAS = {
   capsula: (r, l) => new T.CapsuleGeometry(r, l, 4, 10), esfera: r => new T.SphereGeometry(r, 16, 12), cilindro: (a, b, h) => new T.CylinderGeometry(a, b, h, 12),
   cone: (r, h, n = 8) => new T.ConeGeometry(r, h, n), torno: (...p) => new T.LatheGeometry(p.map(([x, y]) => new T.Vector2(x, y)), 16), aro: (r, t, n = 6, m = 20) => new T.TorusGeometry(r, t, n, m),
   octaedro: r => new T.OctahedronGeometry(r), caixa: (x, y, z) => new T.BoxGeometry(x, y, z),
+  cabeca, mecha: fita,
   pena: (l, w) => { const f = pena(l, w).toNonIndexed(), P = f.attributes.position, n = P.count, q = new Float32Array(n * 6); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { q[i * 3 + k] = P.array[i * 3 + k]; q[(2 * n - 1 - i) * 3 + k] = P.array[i * 3 + k] - (k === 2 ? .002 : 0); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(q, 3)); g.computeVertexNormals(); return g; }, // dos dois lados
 };
+// Cabeça numa malha só. cortes: [altura, meia largura, frente, centro, atrás]; relevos: [x, y, sx, sy, altura]. Em pixels do desenho de frente.
+function cabeca(cortes, relevos) {
+  const M = .0005, C = 34, ys = []; for (let i = 1; i < cortes.length; i++) { const a = cortes[i - 1][0], b = cortes[i][0], n = Math.max(1, Math.round((a - b) / (a > 330 ? 9 : 26))); for (let k = 0; k < n; k++) ys.push(a + (b - a) * k / n); } ys.push(cortes.at(-1)[0]);
+  const corte = y => { let i = 1; while (i < cortes.length - 1 && y < cortes[i][0]) i++; const p = n => cortes[Math.min(cortes.length - 1, Math.max(0, n))], [a0, a, b, b1] = [p(i - 2), p(i - 1), p(i), p(i + 1)], t = (a[0] - y) / (a[0] - b[0] || 1), t2 = t * t, t3 = t2 * t; return [1, 2, 3, 4].map(k => { const q = (n, m) => (m[k] - n[k]) / ((n[0] - m[0]) || 1) * (a[0] - b[0]); return a[k] * (2 * t3 - 3 * t2 + 1) + q(a0, b) * (t3 - 2 * t2 + t) + b[k] * (3 * t2 - 2 * t3) + q(a, b1) * (t3 - t2); }); };
+  const pos = [], uv = [], idx = [], L = 2 * C + 1, sobe = (x, y) => relevos.reduce((s, [a, b, sx, sy, h]) => s + h * (Math.exp(-(((x - a) / sx) ** 2) - ((y - b) / sy) ** 2) + (a ? Math.exp(-(((x + a) / sx) ** 2) - ((y - b) / sy) ** 2) : 0)), 0);
+  for (const y of ys) { const [w, f, c, b] = corte(y); for (let i = -C; i <= C; i++) { const u = Math.abs(i) / C, a = Math.PI * u ** 1.35, cs = Math.cos(a), x = Math.sign(i) * Math.sin(a) * w, z = c + (cs > 0 ? (f - c) * cs ** .82 + sobe(x, y) * Math.min(1, cs * 2.5) : (b - c) * (-cs) ** .9); pos.push(x * M, .124 - (y - 400) * M, z * M); uv.push(.5 + x / 616, 1 - (y - 130) / 616); } }
+  const n = ys.length; for (let j = 0; j < n - 1; j++) for (let i = 0; i < L - 1; i++) { const o = j * L + i; idx.push(o, o + 1, o + L, o + 1, o + L + 1, o + L); }
+  const [, f, , b] = cortes[0], k = pos.length / 3; pos.push(0, .124 - (cortes[0][0] - 400 - 6) * M, (f + b) / 2 * M); uv.push(.5, .04); for (let i = 0; i < L - 1; i++) idx.push(i + 1, i, k);
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const N = g.attributes.normal, P = g.attributes.position, v = V(), e = V(); for (let j = 0; j < n; j++) { const a = j * L, z = a + L - 1; v.fromBufferAttribute(N, a).add(e.fromBufferAttribute(N, z)).normalize(); N.setXYZ(a, v.x, v.y, v.z); N.setXYZ(z, v.x, v.y, v.z); }
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(N, i); e.set(P.getX(i), (P.getY(i) - .13) * .8, P.getZ(i) + .02).normalize(); v.lerp(e, .45).normalize(); N.setXYZ(i, v.x, v.y, v.z); } // luz calma no rosto: metade relevo, metade bola
+  return g;
+}
+// Mecha de cabelo: fita grossa que segue os pontos, larga no meio e fina na ponta.
+function fita(pts, larg, esp) {
+  const c = new T.CatmullRomCurve3(pts.map(p => V(...p))), n = Math.max(8, pts.length * 3), R = 8, pos = [], idx = [], centro = V(0, .13, -.02);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, p = c.getPoint(t), d = c.getTangent(t), fora = p.clone().sub(centro); fora.addScaledVector(d, -fora.dot(d)).normalize(); const lado = V().crossVectors(d, fora), w = larg * (t < .6 ? lerp(.55, 1, Math.sin(t / .6 * Math.PI / 2)) : Math.cos((t - .6) / .4 * Math.PI / 2) ** .75 + .02), e = esp * Math.min(1, (1 - t) * 3 + .1);
+    for (let k = 0; k < R; k++) { const a = k / R * 6.2832; pos.push(...p.clone().addScaledVector(lado, Math.cos(a) * w).addScaledVector(fora, Math.sin(a) * e - (Math.cos(a) ** 2) * w * w * 3.2).toArray()); if (i < n) { const o = i * R + k, q = i * R + (k + 1) % R; idx.push(o, o + R, q, q, o + R, q + R); } }
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 const LIM = 400; // partes por peça: uma peça enorme trazida de fora não pode travar o celular
 const forma = d => { const f = FORMAS[d.f]; if (!f) throw new Error(`Forma desconhecida: ${d.f}`); return { ...d, g: f(...d.a) }; };
 const juntasDe = k => k.endsWith('*') ? [k.slice(0, -1) + 'L', k.slice(0, -1) + 'R'] : [k];
@@ -34,9 +60,13 @@ export class Roupeiro {
     const ativas = Object.values(pecas).filter(Boolean); for (const p of ativas) for (const n of p.cobre || []) cobre.add(n);
     for (const j in this.ficha.corpo) poe(j, this.ficha.corpo[j].filter(d => !cobre.has(d.n)).map(forma));
     for (const p of ativas) {
-      const tex = texturas[p.id], cel = tex && celulas(p), acha = (j, i) => cel?.find(o => o.j === j && o.i === i), mat = tex && this.extra(toon({ map: tex, side: T.DoubleSide }));
+      const tex = !p.pintura && texturas[p.id], cel = tex && celulas(p), acha = (j, i) => cel?.find(o => o.j === j && o.i === i), mat = tex && this.extra(toon({ map: tex, side: T.DoubleSide }));
       if (p.modelo) { this.modelo(p); continue; }
       for (const j in p.partes || {}) {
+        if (p.pintura) { // textura pintada para a peça inteira: a do jogo ou a que o jogador trouxe
+          const m = this.pintura(p.pintura, texturas[p.id]), l = p.partes[j].filter(d => d.pintura).map(d => ({ ...forma(d), c: '#fff', c2: '#fff', cel: { u: 0, v: 0, t: 1 } }));
+          for (const k of juntasDe(j)) this.prende(this.J[k], solid(merge(l), m, .0028)); poe(j, p.partes[j].filter(d => !d.pintura).map(forma)); continue;
+        }
         const l = p.partes[j].slice(0, LIM).map((d, i) => ({ ...forma(d), cel: acha(j, i), ...(tex ? { c: '#fff', c2: '#fff' } : {}) }));
         if (!tex) poe(j, l); else for (const k of juntasDe(j)) this.prende(this.J[k], solid(merge(l), mat));
       }
@@ -44,10 +74,11 @@ export class Roupeiro {
       if (p.saia) this.fazSaia(p.saia, mat, acha('saia', 0)); if (p.capa) this.fazCapa(p.capa, mat, acha('capa', 0));
     }
     for (const k in porJunta) {
-      const m = solid(merge(porJunta[k].filter(d => !d.liso)), this.mat), lisos = porJunta[k].filter(d => d.liso); this.malhas[k] = m; this.prende(this.J[k], m);
+      const m = solid(merge(porJunta[k].filter(d => !d.liso)), this.mat, k === 'head' ? .0036 : true), lisos = porJunta[k].filter(d => d.liso); this.malhas[k] = m; this.prende(this.J[k], m);
       if (lisos.length) m.add(new T.Mesh(merge(lisos), this.mat)); // olhos e boca, sem contorno
     }
   }
+  pintura(nome, trazida) { const m = this.pele ||= new T.MeshToonMaterial({ vertexColors: true, gradientMap: macio }); this.pinturas ||= {}; m.map = trazida || (this.pinturas[nome] ||= carrega(PINTURAS + nome)); m.needsUpdate = true; return m; }
   extra(m) { this.extras.push(m); return m; }
   prende(pai, m) { pai.add(m); this.extras.push(m); return m; }
   limpa() { for (const o of this.extras) { if (o.isMaterial) o.dispose(); else { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.mantem) m.geometry.dispose(); }); } } this.extras = []; this.saia = []; this.capa = []; this.fios = []; this.saiao = null; this.malhas = {}; }
@@ -102,10 +133,11 @@ export class Roupeiro {
     }
   }
   // Peça trazida de outra ferramenta: cada objeto vai para a junta que tem o nome dele, ou para a junta do lugar.
-  modelo(p) { for (const { junta, geo, mat } of p.modelo) { const m = new T.Mesh(geo, mat); m.castShadow = true; m.userData.mantem = true; this.prende(this.J[junta], m); } }
+  modelo(p) { for (const { junta, geo, mat } of p.modelo) { const m = new T.Mesh(geo, mat); m.castShadow = true; if (p.encaixe) { m.matrixAutoUpdate = false; m.matrix.copy(p.encaixe); } m.userData.mantem = true; this.prende(this.J[junta], m); } }
 }
 
 // Posição de cada junta com o personagem parado, no espaço do modelo.
+const carrega = url => { const t = new T.TextureLoader().load(url); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
 export function repouso(ficha) {
   const r = {}, pega = k => { if (r[k]) return r[k]; const lado = /[LR]$/.test(k) && ficha.juntas[k.slice(0, -1) + '*'] ? k.slice(-1) : '', d = ficha.juntas[lado ? k.slice(0, -1) + '*' : k], pai = d[0].replace('*', lado); return r[k] = (pai ? pega(pai).clone() : V()).add(V(d[1] * (lado === 'R' ? -1 : 1), d[2], d[3])); };
   for (const k in ficha.juntas) juntasDe(k).forEach(pega); return r;
@@ -126,12 +158,16 @@ export async function salvaModelo(ficha, pecas) {
   const cobre = new Set(Object.values(pecas).filter(Boolean).flatMap(p => p.cobre || []));
   const poe = (nome, k, partes) => { if (!partes.length) return; const m = new T.Mesh(merge(partes), mat); m.name = `${nome}_${k}`; m.position.copy(r[k]); raiz.add(m); };
   for (const j in ficha.corpo) for (const k of juntasDe(j)) poe('corpo', k, ficha.corpo[j].filter(d => !cobre.has(d.n)).map(forma));
-  for (const p of Object.values(pecas)) if (p?.partes) for (const j in p.partes) for (const k of juntasDe(j)) poe(p.id, k, p.partes[j].map(forma));
+  for (const p of Object.values(pecas)) if (p?.partes) for (const j in p.partes) for (const k of juntasDe(j)) {
+    poe(p.id, k, p.partes[j].filter(d => !d.pintura).map(forma)); const l = p.partes[j].filter(d => d.pintura); if (!l.length) continue;
+    const map = await new T.TextureLoader().loadAsync(PINTURAS + p.pintura); map.colorSpace = T.SRGBColorSpace; const m = new T.Mesh(merge(l.map(d => ({ ...forma(d), c: '#fff', c2: '#fff', cel: { u: 0, v: 0, t: 1 } }))), new T.MeshStandardMaterial({ map, roughness: .9 })); m.name = `${p.id}_pele_${k}`; m.position.copy(r[k]); raiz.add(m);
+  }
   return new GLTFExporter().parseAsync(raiz, { binary: true });
 }
 // Molde de textura: uma célula por parte, com o nome e a cor de hoje.
-export function molde(peca, lado = 1024) {
+export async function molde(peca, lado = 1024) {
   const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = lado;
+  if (peca.pintura) { const im = new Image(); im.src = PINTURAS + peca.pintura; await im.decode(); x.drawImage(im, 0, 0, lado, lado); return new Promise(ok => c.toBlob(ok, 'image/png')); } // rosto: o molde é a própria pintura
   for (const o of celulas(peca)) { const X = o.u * lado, Y = (1 - o.v - o.t) * lado, w = o.t * lado; x.fillStyle = o.c; x.fillRect(X, Y, w, w); x.strokeStyle = '#0006'; x.lineWidth = 3; x.strokeRect(X + 1, Y + 1, w - 2, w - 2); x.fillStyle = '#fff'; x.strokeStyle = '#000a'; x.font = `bold ${Math.min(30, w / 9)}px sans-serif`; x.strokeText(o.nome, X + 10, Y + 32); x.fillText(o.nome, X + 10, Y + 32); }
   return new Promise(ok => c.toBlob(ok, 'image/png'));
 }
