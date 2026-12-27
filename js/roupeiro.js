@@ -21,24 +21,26 @@ const FORMAS = {
   cabeca, mecha: fita,
   pena: (l, w) => { const f = pena(l, w).toNonIndexed(), P = f.attributes.position, n = P.count, q = new Float32Array(n * 6); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { q[i * 3 + k] = P.array[i * 3 + k]; q[(2 * n - 1 - i) * 3 + k] = P.array[i * 3 + k] - (k === 2 ? .002 : 0); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(q, 3)); g.computeVertexNormals(); return g; }, // dos dois lados
 };
-// Cabeça numa malha só. cortes: [altura, meia largura, frente, centro, atrás]; relevos: [x, y, sx, sy, altura]. Em pixels do desenho de frente.
-function cabeca(cortes, relevos) {
-  const M = .0005, C = 34, ys = []; for (let i = 1; i < cortes.length; i++) { const a = cortes[i - 1][0], b = cortes[i][0], n = Math.max(1, Math.round((a - b) / (a > 330 ? 9 : 26))); for (let k = 0; k < n; k++) ys.push(a + (b - a) * k / n); } ys.push(cortes.at(-1)[0]);
+// Cabeça numa malha só. cortes: [altura, meia largura, frente, centro, atrás]; relevos: [x, y, sx, sy, altura]. perfil: [y, frente, espalha], a linha do meio vista de lado. Em pixels do desenho de frente.
+function cabeca(cortes, relevos, perfil = []) {
+  const M = .0005, C = 27, ys = []; for (let i = 1; i < cortes.length; i++) { const a = cortes[i - 1][0], b = cortes[i][0], n = Math.max(1, Math.round((a - b) / (a > 330 ? 7.5 : 26))); for (let k = 0; k < n; k++) ys.push(a + (b - a) * k / n); } ys.push(cortes.at(-1)[0]);
   const corte = y => { let i = 1; while (i < cortes.length - 1 && y < cortes[i][0]) i++; const p = n => cortes[Math.min(cortes.length - 1, Math.max(0, n))], [a0, a, b, b1] = [p(i - 2), p(i - 1), p(i), p(i + 1)], t = (a[0] - y) / (a[0] - b[0] || 1), t2 = t * t, t3 = t2 * t; return [1, 2, 3, 4].map(k => { const q = (n, m) => (m[k] - n[k]) / ((n[0] - m[0]) || 1) * (a[0] - b[0]); return a[k] * (2 * t3 - 3 * t2 + 1) + q(a0, b) * (t3 - 2 * t2 + t) + b[k] * (3 * t2 - 2 * t3) + q(a, b1) * (t3 - t2); }); };
+  // Curva única e lisa do meio do rosto: sem somar relevos um em cima do outro, o nariz não ondula.
+  const linha = y => { const n = perfil.length; if (!n || y <= perfil[0][0] - 40 || y >= perfil[n - 1][0]) return null; let i = 0; while (i < n - 2 && y > perfil[i + 1][0]) i++; const p = k => perfil[Math.min(n - 1, Math.max(0, k))], [z, a, b, c] = [p(i - 1), p(i), p(i + 1), p(i + 2)], h = b[0] - a[0], t = Math.min(1, Math.max(0, (y - a[0]) / h)), t2 = t * t, t3 = t2 * t, q = (u, v, k) => (v[k] - u[k]) / ((v[0] - u[0]) || 1) * h, f = k => a[k] * (2 * t3 - 3 * t2 + 1) + q(z, b, k) * (t3 - 2 * t2 + t) + b[k] * (3 * t2 - 2 * t3) + q(a, c, k) * (t3 - t2); return [f(1), f(2), Math.min(1, (y - perfil[0][0] + 40) / 40, (perfil[n - 1][0] - y) / 16)]; };
   const pos = [], uv = [], idx = [], L = 2 * C + 1, sobe = (x, y) => relevos.reduce((s, [a, b, sx, sy, h]) => s + h * (Math.exp(-(((x - a) / sx) ** 2) - ((y - b) / sy) ** 2) + (a ? Math.exp(-(((x + a) / sx) ** 2) - ((y - b) / sy) ** 2) : 0)), 0);
-  for (const y of ys) { const [w, f, c, b] = corte(y); for (let i = -C; i <= C; i++) { const u = Math.abs(i) / C, a = Math.PI * u ** 1.35, cs = Math.cos(a), x = Math.sign(i) * Math.sin(a) * w, z = c + (cs > 0 ? (f - c) * cs ** .82 + sobe(x, y) * Math.min(1, cs * 2.5) : (b - c) * (-cs) ** .9); pos.push(x * M, .124 - (y - 400) * M, z * M); uv.push(.5 + x / 616, 1 - (y - 130) / 616); } }
+  for (const y of ys) { const [w, f, c, b] = corte(y), m = linha(y); for (let i = -C; i <= C; i++) { const u = Math.abs(i) / C, a = Math.PI * u ** 1.35, cs = Math.cos(a), x = Math.sign(i) * Math.sin(a) * w, z = c + (cs > 0 ? (f - c) * cs ** .82 + (sobe(x, y) + (m ? (m[0] - f) * m[2] * Math.exp(-((x / m[1]) ** 2)) : 0)) * Math.min(1, cs * 2.5) : (b - c) * (-cs) ** .9); pos.push(x * M, .124 - (y - 400) * M, z * M); uv.push(.5 + x / 616, 1 - (y - 130) / 616); } }
   const n = ys.length; for (let j = 0; j < n - 1; j++) for (let i = 0; i < L - 1; i++) { const o = j * L + i; idx.push(o, o + 1, o + L, o + 1, o + L + 1, o + L); }
   const [, f, , b] = cortes[0], k = pos.length / 3; pos.push(0, .124 - (cortes[0][0] - 400 - 6) * M, (f + b) / 2 * M); uv.push(.5, .04); for (let i = 0; i < L - 1; i++) idx.push(i + 1, i, k);
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   const N = g.attributes.normal, P = g.attributes.position, v = V(), e = V(); for (let j = 0; j < n; j++) { const a = j * L, z = a + L - 1; v.fromBufferAttribute(N, a).add(e.fromBufferAttribute(N, z)).normalize(); N.setXYZ(a, v.x, v.y, v.z); N.setXYZ(z, v.x, v.y, v.z); }
-  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(N, i); e.set(P.getX(i), (P.getY(i) - .13) * .8, P.getZ(i) + .02).normalize(); v.lerp(e, .45).normalize(); N.setXYZ(i, v.x, v.y, v.z); } // luz calma no rosto: metade relevo, metade bola
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(N, i); e.set(P.getX(i), (P.getY(i) - .13) * .8, P.getZ(i) + .02).normalize(); v.lerp(e, .6).normalize(); N.setXYZ(i, v.x, v.y, v.z); } // luz calma no rosto: um pouco de relevo, mais de bola
   return g;
 }
 // Mecha de cabelo: fita grossa que segue os pontos, larga no meio e fina na ponta.
 function fita(pts, larg, esp) {
-  const c = new T.CatmullRomCurve3(pts.map(p => V(...p))), n = Math.max(8, pts.length * 3), R = 8, pos = [], idx = [], centro = V(0, .13, -.02);
+  const c = new T.CatmullRomCurve3(pts.map(p => V(...p))), n = Math.max(8, pts.length * 2), R = 6, pos = [], idx = [], centro = V(0, .13, -.02);
   for (let i = 0; i <= n; i++) {
-    const t = i / n, p = c.getPoint(t), d = c.getTangent(t), fora = p.clone().sub(centro); fora.addScaledVector(d, -fora.dot(d)).normalize(); const lado = V().crossVectors(d, fora), w = larg * (t < .6 ? lerp(.55, 1, Math.sin(t / .6 * Math.PI / 2)) : Math.cos((t - .6) / .4 * Math.PI / 2) ** .75 + .02), e = esp * Math.min(1, (1 - t) * 3 + .1);
+    const t = i / n, p = c.getPoint(t), d = c.getTangent(t), fora = p.clone().sub(centro); fora.addScaledVector(d, -fora.dot(d)).normalize(); const lado = V().crossVectors(d, fora), w = larg * (t < .5 ? lerp(.55, 1, Math.sin(t * Math.PI)) : Math.cos((t - .5) * Math.PI) ** .95 + .01), e = esp * Math.min(1, (1 - t) * 3 + .1);
     for (let k = 0; k < R; k++) { const a = k / R * 6.2832; pos.push(...p.clone().addScaledVector(lado, Math.cos(a) * w).addScaledVector(fora, Math.sin(a) * e - (Math.cos(a) ** 2) * w * w * 3.2).toArray()); if (i < n) { const o = i * R + k, q = i * R + (k + 1) % R; idx.push(o, o + R, q, q, o + R, q + R); } }
   }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;

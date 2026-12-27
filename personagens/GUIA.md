@@ -67,7 +67,7 @@ Cada parte tem `f` (forma), `a` (medidas), `c` e `c2` (cor embaixo e em cima), `
 | `aro` | raio, espessura, lados, voltas |
 | `caixa` | largura, altura, fundo |
 | `pena` | comprimento, largura |
-| `cabeca` | cortes `[altura, meia largura, frente, centro, atrás]` e relevos `[x, y, sx, sy, altura]`, em pixels do desenho de frente |
+| `cabeca` | cortes `[altura, meia largura, frente, centro, atrás]` relevos `[x, y, sx, sy, altura]` e perfil `[y, frente, espalha]` (a linha do meio vista de lado), em pixels do desenho de frente |
 | `mecha` | pontos da linha, largura, espessura |
 
 `pintura: 'arquivo.webp'` na peça e `pintura: true` na parte usam uma imagem de `texturas/` projetada de frente, como no rosto da Aiko.
