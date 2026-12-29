@@ -102,7 +102,7 @@ export async function leCorpo(dados, ficha, aj) {
   const r = repouso(ficha); j.chest = j.pelvis.clone().lerp(j.head, (r.chest.y - r.pelvis.y) / (r.head.y - r.pelvis.y));
   // Deixa leve: grade fina na cabeça, mais larga no corpo.
   const min = c.a.map(v => v - .01), fino = y => y > j.head.y + .02, faz = lado => f.partes.map(p => agrupa(p, min, lado, -1, { fino, ossos: OSSOS.length })), conta = q => q.reduce((s, x) => s + x.idx.length / 3, 0);
-  let q = faz(.003); if (conta(q) > LIMITE) { let a = .003, b = .05; q = null; for (let i = 0; i < 7; i++) { const m = (a + b) / 2, x = faz(m); if (conta(x) > LIMITE) a = m; else { b = m; q = x; } } q ||= faz(.05); }
+  const total = f.partes.reduce((s, p) => s + p.idx.length / 3, 0); let q = total <= LIMITE ? f.partes.map(p => agrupa(p, min, .003, -1, { ossos: OSSOS.length, inteira: true })) : faz(.003); if (conta(q) > LIMITE) { let a = .003, b = .05; q = null; for (let i = 0; i < 7; i++) { const m = (a + b) / 2, x = faz(m); if (conta(x) > LIMITE) a = m; else { b = m; q = x; } } q ||= faz(.05); }
   const porLugar = pesos(j, asas), W = new Float32Array(OSSOS.length), malhas = [];
   q.forEach((g, i) => {
     if (!g.idx.length) return; const p = f.partes[i], geo = montaGeo(g, !!p.cor), P = geo.attributes.position.array, n = P.length / 3, si = new Uint8Array(n * 4), sw = new Float32Array(n * 4), grupo = new Uint8Array(n);
@@ -114,7 +114,13 @@ export async function leCorpo(dados, ficha, aj) {
     const idx = GRUPOS.map(() => []); for (let t = 0; t < g.idx.length; t += 3) { const [a, b, d] = [g.idx[t], g.idx[t + 1], g.idx[t + 2]], k = grupo[a] === grupo[b] || grupo[a] === grupo[d] ? grupo[a] : grupo[b]; idx[k].push(a, b, d); }
     malhas.push({ geo, p, si, sw, idx: idx.map(v => Uint32Array.from(v)) });
   });
-  return { malhas, inv: amarras(j, r), tri: Math.round(conta(q)), asas: malhas.some(m => m.idx[4].length > 200), esqueleto: !!f.ossos };
+  const inv = amarras(j, r); return { malhas, inv, medidas: tiraMedidas(malhas, inv), tri: Math.round(conta(q)), asas: malhas.some(m => m.idx[4].length > 200), esqueleto: !!f.ossos };
+}
+// Cintura e quadril em volta das juntas, para as roupas do jogo servirem por cima: meia largura e quanto vai para a frente ou para trás.
+function tiraMedidas(malhas, inv) {
+  const v = V(), M = inv.map(a => new T.Matrix4().fromArray(a)), f = { cintura: [I.pelvis, .06, .105], quadril: [I.pelvis, -.12, .02] }, o = {};
+  for (const k in f) { const [j, a, b] = f[k], x = [], z = []; for (const { geo, si } of malhas) { const P = geo.attributes.position; for (let i = 0; i < P.count; i++) { if (grupoDe(si[i * 4]) === 2 || grupoDe(si[i * 4]) === 4) continue; v.fromBufferAttribute(P, i).applyMatrix4(M[j]); if (v.y > a && v.y < b && Math.abs(v.x) < .24) { x.push(Math.abs(v.x)); z.push(Math.abs(v.z)); } } } o[k] = x.length ? [quantil(x, .99), quantil(z, .99)] : null; }
+  return o;
 }
 // Voando em primeira pessoa os braços saem do tronco: sem dividir peso com ele, o ombro não estica na frente da câmera.
 export function soBraco(si, sw) { const n = sw.slice(); for (let i = 0; i < n.length; i += 4) { let t = 0; for (let k = 0; k < 4; k++) { if (grupoDe(si[i + k]) !== 2) n[i + k] = 0; t += n[i + k]; } if (t) for (let k = 0; k < 4; k++) n[i + k] /= t; else n.set(sw.subarray(i, i + 4), i); } return n; }

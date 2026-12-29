@@ -63,6 +63,14 @@ A roupa do jogo sai ao trazer o corpo e volta quando você escolhe "Do jogo". D�
 
 Sobre o plano grátis do Tripo3D (visto na página deles em 27/12/2026): só exporta modelos da versão H2.5, com limite por mês, os modelos ficam públicos e o uso é não comercial. Confira antes de usar em algo que vá vender.
 
+## A Aiko do Rodin
+
+O corpo padrão da Aiko foi gerado no Rodin (hyper3d.ai) e fica em `personagens/modelos/aiko.glb`: 18 mil triângulos e uma textura de 2048 pixels, feitos a partir do original de 900 mil. Ele é listado em `CORPOS`, em `personagens/roupas/indice.js`, e só é baixado quando está em uso. A Aiko anterior continua no Guarda-roupa, em **Corpo**, "Do jogo".
+
+- No Rodin, baixe a versão **shaded** em GLB, que é a que traz a cor.
+- Arquivo pesado demais para o celular: os passos para reduzir estão em `ferramentas/corpo/LEIA.md`.
+- Peitorais, tiaras e elmos do jogo foram feitos nas medidas do corpo anterior e atravessam este. Os conjuntos entram sem eles.
+
 ## Criar uma peça em arquivo
 
 ```js

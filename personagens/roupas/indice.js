@@ -7,6 +7,8 @@ import cabelos from './cabelos.js';
 import rostos from './rostos.js';
 export const ROUPAS = [...viajante, ...guerreira, ...rio, ...alada, ...cabelos, ...rostos];
 // O cabelo não muda com o conjunto: é escolhido à parte. Sem asas na lista, ficam as que ela já usa.
+// Corpos inteiros que vêm com o jogo. São baixados só quando escolhidos. veste: o que ela usa por cima ao entrar.
+export const CORPOS = [{ id: 'aiko', nome: 'Aiko', lugar: 'corpo', arquivo: 'aiko.glb', veste: { quadril: 'saia_fenda', asas: 'asas_brancas' } }];
 export const CONJUNTOS = {
   Viajante: { tronco: 'tunica', quadril: 'saia_folhas', bracos: 'bracadeiras', pes: 'botas', costas: '', cabeca: 'tiara', asas: 'asas_mata' },
   Alada: { tronco: 'couraca', quadril: 'saia_fenda', bracos: '', pes: 'botas_salto', costas: '', cabeca: '', asas: 'asas_brancas' },

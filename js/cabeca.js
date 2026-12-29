@@ -45,14 +45,16 @@ function pescoco(partes, caixa) {
 export const corteDe = (f, aj) => Math.min(.9, Math.max(f.corpo ? f.pescoco - .03 : 0, aj.corte ?? f.pescoco)); // de um corpo só entra a cabeça
 
 // Junta vértices vizinhos numa grade até caber no limite. A posição é uma só por casa da grade, para não abrir frestas.
-// A direção e o pedaço da textura separam as cores que moram na mesma casa.
-// fino(y): onde a grade tem metade do tamanho. ossos: quantas juntas somar por casa.
-export function agrupa(p, min, lado, corte, { fino, ossos = 0 } = {}) {
-  const casas = new Map(), lugar = [], chave = new Map(), novo = new Int32Array(p.pos.length / 3).fill(-1), S = [], idx = [], vistos = new Set();
+// A direção e a ilha da textura (pedaço de malha sem emenda) separam as cores que moram na mesma casa.
+// Pedaços sem emenda, por união de vizinhos: média de textura só vale dentro da mesma ilha.
+function ilhas(p) { if (p.ilha) return p.ilha; const n = p.pos.length / 3, pai = Uint32Array.from({ length: n }, (_, i) => i), raiz = i => { while (pai[i] !== i) i = pai[i] = pai[pai[i]]; return i; }; for (let t = 0; t < p.idx.length; t += 3) { const a = raiz(p.idx[t]); pai[raiz(p.idx[t + 1])] = a; pai[raiz(p.idx[t + 2])] = a; } for (let i = 0; i < n; i++) pai[i] = raiz(i); return p.ilha = pai; }
+// inteira: malha que já veio leve, sem juntar nada. fino(y): onde a grade tem metade do tamanho. ossos: quantas juntas somar por casa.
+export function agrupa(p, min, lado, corte, { fino, ossos = 0, inteira } = {}) {
+  const casas = new Map(), lugar = [], chave = new Map(), ilha = inteira ? null : ilhas(p), novo = new Int32Array(p.pos.length / 3).fill(-1), S = [], idx = [], vistos = new Set();
   const de = i => {
     if (novo[i] >= 0) return novo[i]; const j = i * 3, f = fino?.(p.pos[j + 1]) ? 1 : 0, casaL = f ? lado / 2 : lado, q = k => Math.min(1023, Math.max(0, (p.pos[j + k] - min[k]) / casaL | 0)), oct = (p.nor[j] > 0) + (p.nor[j + 1] > 0) * 2 + (p.nor[j + 2] > 0) * 4, u = p.uv ? p.uv.getX(i) : 0, w = p.uv ? p.uv.getY(i) : 0;
-    const casa = ((q(0) * 1024 + q(1)) * 1024 + q(2)) * 2 + f; let l = casas.get(casa); if (l === undefined) { l = lugar.length; casas.set(casa, l); lugar.push(p.ski ? new Float32Array(4 + ossos) : [0, 0, 0, 0]); } const L = lugar[l]; for (let k = 0; k < 3; k++) L[k] += p.pos[j + k]; L[3]++; if (p.ski) for (let k = 0; k < 4; k++) L[4 + p.ski[i * 4 + k]] += p.skw[i * 4 + k];
-    const c = (casa * 8 + oct) * 1024 + ((u * 24 & 31) * 32 + (w * 24 & 31)); let n = chave.get(c); if (n === undefined) { n = S.length; chave.set(c, n); S.push(new Float64Array(12)); S[n][0] = l; }
+    const grade = ((q(0) * 1024 + q(1)) * 1024 + q(2)) * 2 + f, casa = inteira ? `${p.pos[j]},${p.pos[j + 1]},${p.pos[j + 2]}` : grade; let l = casas.get(casa); if (l === undefined) { l = lugar.length; casas.set(casa, l); lugar.push(p.ski ? new Float32Array(4 + ossos) : [0, 0, 0, 0]); } const L = lugar[l]; for (let k = 0; k < 3; k++) L[k] += p.pos[j + k]; L[3]++; if (p.ski) for (let k = 0; k < 4; k++) L[4 + p.ski[i * 4 + k]] += p.skw[i * 4 + k];
+    const c = inteira ? i : (l * 8 + oct) * 4194304 + ilha[i]; let n = chave.get(c); if (n === undefined) { n = S.length; chave.set(c, n); S.push(new Float64Array(12)); S[n][0] = l; }
     const s = S[n]; for (let k = 0; k < 3; k++) s[3 + k] += p.nor[j + k]; s[6] += u; s[7] += w; if (p.cor) { s[8] += p.cor.getX(i); s[9] += p.cor.getY(i); s[10] += p.cor.getZ(i); } s[11]++; return novo[i] = n;
   };
   for (let t = 0; t < p.idx.length; t += 3) {

@@ -14,6 +14,7 @@ Para rodar: sirva a pasta com qualquer servidor estático (`python3 -m http.serv
 | `js/roupeiro.js` | Monta corpo e roupas a partir dos dados, molde de textura, entrada e saída de `.glb` |
 | `js/cabeca.js` | Cabeça pronta em `.glb` (Tripo3D e parecidos): encaixa, corta e deixa leve |
 | `js/corpo3d.js` | Corpo inteiro em `.glb`, com ou sem esqueleto: acha as juntas e liga às do jogo |
+| `personagens/modelos/` | Corpos prontos em `.glb`. Como reduzir um original pesado: `ferramentas/corpo/LEIA.md` |
 | `js/guardaroupa.js` | Tela de guarda-roupa e arquivos trazidos pelo jogador |
 | `js/agua.js` | Entrar na água, nadar, molhar, secar e sacudir as asas |
 | `js/hero.js` | Esqueleto, asas, cabelo e poses |

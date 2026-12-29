@@ -1,0 +1,14 @@
+// Reduz por posição, sem as UVs antigas: a textura é assada de novo depois.
+import fs from 'fs'; import { MeshoptSimplifier as S } from 'meshoptimizer'; await S.ready; S.useExperimentalFeatures=true;
+const [,, ent, sai, alvo=18000]=process.argv; const b=fs.readFileSync(ent), n=b.readUInt32LE(12), j=JSON.parse(b.subarray(20,20+n)), B=b.subarray(28+n);
+const pr=j.meshes[0].primitives[0], ac=i=>{const a=j.accessors[i],v=j.bufferViews[a.bufferView],o=B.byteOffset+(v.byteOffset||0)+(a.byteOffset||0),k={SCALAR:1,VEC2:2,VEC3:3}[a.type],T=a.componentType===5126?Float32Array:a.componentType===5125?Uint32Array:Uint16Array;return new T(B.buffer.slice(o,o+a.count*k*T.BYTES_PER_ELEMENT))};
+const P0=ac(pr.attributes.POSITION),I0=ac(pr.indices),m=new Map(),pos=[],de=new Uint32Array(P0.length/3);for(let i=0;i<de.length;i++){const s=P0[i*3]+','+P0[i*3+1]+','+P0[i*3+2];let v=m.get(s);if(v===undefined){v=pos.length/3;m.set(s,v);pos.push(P0[i*3],P0[i*3+1],P0[i*3+2])}de[i]=v}
+const P=Float32Array.from(pos),I=Uint32Array.from(I0,i=>de[i]);console.log('soldados',P.length/3);
+const nor=I=>{const N=new Float32Array(P.length);for(let t=0;t<I.length;t+=3){const [a,b,c]=[I[t]*3,I[t+1]*3,I[t+2]*3],u=[0,1,2].map(k=>P[b+k]-P[a+k]),v=[0,1,2].map(k=>P[c+k]-P[a+k]),x=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];for(const q of [a,b,c])for(let k=0;k<3;k++)N[q+k]+=x[k]}for(let i=0;i<N.length;i+=3){const l=Math.hypot(N[i],N[i+1],N[i+2])||1;N[i]/=l;N[i+1]/=l;N[i+2]/=l}return N};
+const N=nor(I),W=[.25,.25,.25];let [G,e0]=S.simplifyWithAttributes(I,P,3,N,3,W,null,100000*3,.02,[]);console.log('inicio',G.length/3,e0);
+let hi=-1e9,lo=1e9;for(let i=1;i<P.length;i+=3){hi=Math.max(hi,P[i]);lo=Math.min(lo,P[i])}const H=hi-lo,parte=i=>{const y=(P[i*3+1]-lo)/H,x=Math.abs(P[i*3])/H;return y>.845&&x<.13?0:x>.385?1:2},l=[[],[],[]];
+for(let t=0;t<G.length;t+=3){const a=[0,1,2].map(k=>parte(G[t+k])),k=a[0]===a[1]||a[0]===a[2]?a[0]:a[1];l[k].push(G[t],G[t+1],G[t+2])}
+const d=new Map(),trava=new Uint8Array(P.length/3);l.forEach((q,k)=>q.forEach(i=>{const v=d.get(i);if(v===undefined)d.set(i,k);else if(v!==k)trava[i]=1}));
+const cota=[.48,.13,.39],out=[];l.forEach((q,k)=>{const alvoK=Math.min(q.length,Math.round(alvo*cota[k])*3),[r,e]=S.simplifyWithAttributes(Uint32Array.from(q),P,3,N,3,W,trava,alvoK,.1,[]);console.log(k,q.length/3,r.length/3,e);for(const i of r)out.push(i)});
+const mp=new Map(),ord=[],ix=Uint32Array.from(out,i=>{let v=mp.get(i);if(v===undefined){v=ord.length;mp.set(i,v);ord.push(i)}return v});
+fs.writeFileSync(sai+'.pos',Buffer.from(Float32Array.from(ord.flatMap(i=>[P[i*3],P[i*3+1],P[i*3+2]])).buffer));fs.writeFileSync(sai+'.nor',Buffer.from(Float32Array.from(ord.flatMap(i=>[N[i*3],N[i*3+1],N[i*3+2]])).buffer));fs.writeFileSync(sai+'.idx',Buffer.from(ix.buffer));console.log('final',ix.length/3,ord.length);

@@ -47,6 +47,8 @@ function fita(pts, larg, esp) {
 }
 const LIM = 400; // partes por peça: uma peça enorme trazida de fora não pode travar o celular
 const forma = d => { const f = FORMAS[d.f]; if (!f) throw new Error(`Forma desconhecida: ${d.f}`); return { ...d, g: f(...d.a) }; };
+// Roupa do jogo por cima de um corpo de fora: abre a peça até a medida dele, já montada, sem engrossar a altura.
+const alarga = (d, [x, z]) => { const m = new T.Matrix4().compose(V(...(d.p || [0, 0, 0])), new T.Quaternion().setFromEuler(new T.Euler(...(d.r || [0, 0, 0]))), V(...(d.s || [1, 1, 1]))).premultiply(new T.Matrix4().makeScale(x, 1, z)); d.g.applyMatrix4(m); return { ...d, p: undefined, r: undefined, s: undefined }; };
 const juntasDe = k => k.endsWith('*') ? [k.slice(0, -1) + 'L', k.slice(0, -1) + 'R'] : [k];
 
 // Uma célula do molde de textura para cada parte da peça. Os dois lados do corpo dividem a mesma célula.
@@ -61,6 +63,7 @@ export class Roupeiro {
     const poe = (j, partes) => { for (const k of juntasDe(j)) { if (!this.J[k]) throw new Error(`Junta desconhecida: ${j}`); (porJunta[k] ??= []).push(...partes); } };
     const novo = pecas.corpo?.ossos ? pecas.corpo : null, ativas = Object.entries(pecas).filter(([l, p]) => p && l !== 'corpo' && !(novo && (novo.cabeca && (l === 'rosto' || l === 'cabelo')))).map(([, p]) => p); this.corpo = null; for (const w of this.asas || []) for (const m of w.malhas) m.visible = !novo?.asas; for (const p of ativas) for (const n of p.cobre || []) cobre.add(n);
     for (const j in this.ficha.corpo) poe(j, this.ficha.corpo[j].filter(d => novo ? d.n === 'pescoco' && !novo.cabeca : !cobre.has(d.n)).map(forma)); if (novo) this.fazCorpo(novo);
+    const corpoNovo = novo?.medidas, serve = (p, j) => { const c = corpoNovo?.cintura; return c && p.lugar === 'quadril' && j === 'pelvis' ? [(c[0] + .006) / .128, (c[1] + .006) / .1] : null; };
     for (const p of ativas) {
       const tex = !p.pintura && texturas[p.id], cel = tex && celulas(p), acha = (j, i) => cel?.find(o => o.j === j && o.i === i), mat = tex && this.extra(toon({ map: tex, side: T.DoubleSide }));
       if (p.modelo) { this.modelo(p); continue; }
@@ -69,10 +72,10 @@ export class Roupeiro {
           const m = this.pintura(p.pintura, texturas[p.id]), l = p.partes[j].filter(d => d.pintura).map(d => ({ ...forma(d), c: '#fff', c2: '#fff', cel: { u: 0, v: 0, t: 1 } }));
           for (const k of juntasDe(j)) this.prende(this.J[k], solid(merge(l), m, .0028)); poe(j, p.partes[j].filter(d => !d.pintura).map(forma)); continue;
         }
-        const l = p.partes[j].slice(0, LIM).map((d, i) => ({ ...forma(d), cel: acha(j, i), ...(tex ? { c: '#fff', c2: '#fff' } : {}) }));
+        const folga = serve(p, j), l = p.partes[j].slice(0, LIM).map((d, i) => ({ ...(folga ? alarga(forma(d), folga) : forma(d)), cel: acha(j, i), ...(tex ? { c: '#fff', c2: '#fff' } : {}) }));
         if (!tex) poe(j, l); else for (const k of juntasDe(j)) this.prende(this.J[k], solid(merge(l), mat));
       }
-      if (p.saiao) this.fazSaiao(p.saiao, mat, acha('saiao', 0)); for (const f of p.fios || []) this.fazFio(f); if (p.asas) this.pintaAsas?.(p.asas);
+      if (p.saiao) this.fazSaiao(corpoNovo?.cintura ? { ...p.saiao, raio: corpoNovo.cintura.map(v => v + .012), quadril: corpoNovo.quadril.map(v => v + .026), perna: .112 } : p.saiao, mat, acha('saiao', 0)); for (const f of p.fios || []) this.fazFio(f); if (p.asas) this.pintaAsas?.(p.asas);
       if (p.saia) this.fazSaia(p.saia, mat, acha('saia', 0)); if (p.capa) this.fazCapa(p.capa, mat, acha('capa', 0));
     }
     for (const k in porJunta) {
@@ -119,7 +122,8 @@ export class Roupeiro {
       const u = i / C, f = Math.abs(u - .5) * 2, longo = d.comp + d.bico * Math.max(0, f - .5) * 2; let y = .085, ant = 0;
       for (let j = 0; j <= L; j++) {
         const o = i * (L + 1) + j, q = j / L, seg = longo / L, a = (d.fenda ? .32 : 0) + lado * q + u * (6.2832 - 2 * lado * q), sx = Math.sin(a), sz = Math.cos(a), base = 1 / Math.hypot(sx / d.raio[0], sz / d.raio[1]); let alvo = base + d.abre * q + (i % 2 && i < C ? -.012 : .006) * q * 1.5;
-        const arco = q * longo; for (const [h, m, e] of pernas) { const w = Math.min(1, arco / .42), z = Math.min(1, Math.max(0, (arco - .42) / .4)), x = arco < .42 ? h.x + (m.x - h.x) * w : m.x + (e.x - m.x) * z, zz = arco < .42 ? h.z + (m.z - h.z) * w : m.z + (e.z - m.z) * z; alvo = Math.max(alvo, x * sx + zz * sz + .088 - q * .012); }
+        const arco = q * longo; for (const [h, m, e] of pernas) { const w = Math.min(1, arco / .42), z = Math.min(1, Math.max(0, (arco - .42) / .4)), x = arco < .42 ? h.x + (m.x - h.x) * w : m.x + (e.x - m.x) * z, zz = arco < .42 ? h.z + (m.z - h.z) * w : m.z + (e.z - m.z) * z; alvo = Math.max(alvo, x * sx + zz * sz + (d.perna || .088) - q * .012); }
+        if (d.quadril) alvo = Math.max(alvo, base + (1 / Math.hypot(sx / d.quadril[0], sz / d.quadril[1]) - base) * Math.min(1, arco / .12));
         alvo += q * q * (vento * .1 * (1 - sz) + Math.sin(t * (2 + vento * 7) - j * .8 + i * .7) * (.006 + vento * .035));
         let v = r[o] < 0 ? alvo : r[o] + (alvo - r[o]) * k; if (j) { const lim = seg * .94; v = Math.min(ant + lim, Math.max(ant - lim, v)); y -= Math.sqrt(Math.max(0, seg * seg - (v - ant) ** 2)); } r[o] = ant = v;
         P[o * 3] = sx * v; P[o * 3 + 1] = y; P[o * 3 + 2] = sz * v;

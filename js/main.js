@@ -27,7 +27,7 @@ renderer.shadowMap.enabled = true; renderer.toneMapping = T.ACESFilmicToneMappin
 let res = 1, graf, sujo = true;
 const scene = G.scene = new T.Scene(), camera = G.camera = new T.PerspectiveCamera(60, 1, .1, 900);
 const cam = G.cam = { yaw: 0, pitch: .2, dist: 6, d: 6, look: V(), fov: 60 };
-buildWorld(scene); montaObjetos(scene); montaMagias(scene); initFx(scene); const P = G.player = new Player(scene); montaGuardaRoupa(P.h);
+buildWorld(scene); montaObjetos(scene); montaMagias(scene); initFx(scene); const P = G.player = new Player(scene); let vestida;
 document.querySelectorAll('.nome').forEach(e => e.textContent = P.h.ficha.nome); // o nome vem da ficha do personagem
 
 // Mostra o modo gráfico e os quadros que o aparelho está entregando de verdade.
@@ -55,7 +55,7 @@ const olho = { off: V(), rot: 0, gira: false, e: new T.Euler(0, 0, 0, 'YXZ'), q:
 const manobra = () => P.act?.k === 'manobra' ? P.act : null;
 // Com "menos efeitos", as acrobacias são vistas de fora, para não enjoar.
 const pelosOlhos = () => G.opt.olhos && G.mode !== 'menu' && !P.dead && !(G.opt.calma && ['tonneau', 'looping', 'reversao', 'mortal'].includes(manobra()?.nome));
-G.guardaOpt = () => save('opt', G.opt);
+G.guardaOpt = () => save('opt', G.opt); vestida = montaGuardaRoupa(P.h);
 G.trocaVisao = () => { G.opt.olhos = !G.opt.olhos; save('opt', G.opt); I.lookT = -9; $('visao').setAttribute('aria-pressed', G.opt.olhos); };
 function cameraOlhos(dt, entrou) {
   const fly = P.mode === 'fly', a = manobra(), gira = fly && ['looping', 'reversao'].includes(a?.nome), calma = G.opt.calma, sens = 2.9 / Math.min(view.w, view.h);
@@ -364,5 +364,6 @@ function loop(now) {
 window.jogo = Object.assign(G, { start, input: I });
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ modo: G.mode, n: G.mode === 'treino' ? lesson : Math.max(0, waveN - 1) }));
-const boot = d => { menu(); if (d?.modo && d.modo !== 'menu') { start(d.modo, d.n | 0); panel('pausa'); } $('carrega').remove(); requestAnimationFrame(loop); };
+const boot = async d => { await Promise.race([vestida, new Promise(r => setTimeout(r, 8000))]); menu(); // espera o corpo dela chegar, mas não para sempre
+  if (d?.modo && d.modo !== 'menu') { start(d.modo, d.n | 0); panel('pausa'); } $('carrega').remove(); requestAnimationFrame(loop); };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);

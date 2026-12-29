@@ -3,10 +3,10 @@ import { T, G, toon } from './core.js';
 import { leCabeca, talha, encaixe, corteDe, AJUSTE } from './cabeca.js';
 import { leCorpo, soBraco, OSSOS, GRUPOS, AJUSTE_CORPO } from './corpo3d.js';
 import { macio, LUGARES, molde, abreModelo, salvaModelo } from './roupeiro.js';
-import { ROUPAS, CONJUNTOS } from '../personagens/roupas/indice.js';
+import { ROUPAS, CONJUNTOS, CORPOS } from '../personagens/roupas/indice.js';
 
 const $ = id => document.getElementById(id), trazidas = [], texturas = {}; // trazidas: peças que vieram de arquivo
-const tudo = () => [...ROUPAS, ...trazidas], doLugar = l => [...(l === 'rosto' || l === 'asas' ? [] : [null]), ...tudo().filter(p => p.lugar === l)];
+const tudo = () => [...ROUPAS, ...CORPOS.filter(c => !trazidas.some(p => p.id === c.id)), ...trazidas], doLugar = l => [...(l === 'rosto' || l === 'asas' ? [] : [null]), ...tudo().filter(p => p.lugar === l)];
 let quem, lugar = 'tronco', avisoT;
 
 // Arquivos trazidos ficam guardados só neste aparelho.
@@ -18,7 +18,12 @@ const pegaBruto = async id => { const b = await banco(), v = await new Promise((
 // A peça escolhida em cada lugar. Quem não tem escolha salva usa a roupa da ficha.
 const escolha = () => G.opt.roupa = { ...quem.ficha.roupa, ...G.opt.roupa };
 export const pecas = () => Object.fromEntries(Object.keys(LUGARES).map(l => [l, doLugar(l).find(p => p?.id === escolha()[l]) || (l === 'rosto' || l === 'asas' || (l === 'cabelo' && escolha()[l]) ? doLugar(l).find(p => p) : null)]));
-export function veste() { quem.roupeiro.veste(pecas(), texturas); G.redesenha?.(); }
+export function veste() { const p = pecas(); if (p.corpo?.arquivo) buscaCorpo(p.corpo); quem.roupeiro.veste(p, texturas); G.redesenha?.(); }
+let buscando = null; // corpo do jogo que ainda não foi baixado: ela aparece com o corpo comum até ele chegar
+function buscaCorpo(c) {
+  if (buscando) return buscando; avisa('Buscando o corpo…');
+  buscando = (async () => { try { const r = await fetch(new URL(`../personagens/modelos/${c.arquivo}`, import.meta.url)); if (!r.ok) throw 0; const o = await moldaCorpo({ id: c.id, nome: c.nome, dados: await r.arrayBuffer(), aj: { ...AJUSTE_CORPO } }), p = await montaCorpo(o); p.pronto = true; veste(); mostra(); avisa(`${c.nome}: ${p.tri} triângulos.`); } catch { avisa('Não consegui baixar esse corpo. Confira a internet e escolha de novo.', true); } finally { buscando = null; } })();
+}
 
 async function leTextura(blob, max = 1024) {
   const url = URL.createObjectURL(blob), im = new Image();
@@ -54,15 +59,15 @@ async function montaCabeca(o) {
 // Corpo inteiro: mesma ideia, mas a malha dobra junto com as juntas do jogo.
 async function moldaCorpo({ id, nome, dados, aj }) {
   const f = await leCorpo(dados.slice(0), quem.ficha, aj), malhas = []; for (const m of f.malhas) malhas.push({ ...await guardaMalha(m.geo, m.p), si: m.si, sw: m.sw, idx: m.idx }); for (const m of f.malhas) m.p.map?.dispose();
-  return { id, nome, lugar: 'corpo', corpo: { malhas, inv: f.inv, tri: f.tri, asas: f.asas, esqueleto: f.esqueleto, aj } };
+  return { id, nome, lugar: 'corpo', corpo: { malhas, inv: f.inv, medidas: f.medidas, tri: f.tri, asas: f.asas, esqueleto: f.esqueleto, aj } };
 }
 async function montaCorpo(o) {
-  const { malhas, inv, tri, asas, aj } = o.corpo, modelo = [];
+  const { malhas, inv, tri, asas, aj, medidas } = o.corpo, modelo = [];
   for (const m of malhas) {
     const mat = await abreTinta(m, 2048), base = abreMalha(m), duro = new T.BufferAttribute(soBraco(m.si, m.sw), 4); base.setAttribute('skinIndex', new T.BufferAttribute(m.si, 4)); base.setAttribute('skinWeight', new T.BufferAttribute(m.sw, 4));
     GRUPOS.forEach((grupo, i) => { if (!m.idx[i].length) return; const faz = () => { const g = new T.BufferGeometry(); for (const k in base.attributes) g.setAttribute(k, base.attributes[k]); g.setIndex(new T.BufferAttribute(m.idx[i], 1)); return g; }, geo = faz(); let dura = geo; if (grupo === 'bracos') { dura = faz(); dura.setAttribute('skinWeight', duro); } modelo.push({ geo, dura, mat, grupo, tinta: m.tinta }); });
   }
-  return poeTrazida({ id: o.id, nome: o.nome, lugar: 'corpo', modelo, tri, asas, cobre: [], ossos: OSSOS, inv: inv.map(a => new T.Matrix4().fromArray(a)), cabeca: aj.cabeca, o });
+  return poeTrazida({ id: o.id, nome: o.nome, lugar: 'corpo', modelo, tri, asas, cobre: [], ossos: OSSOS, inv: inv.map(a => new T.Matrix4().fromArray(a)), cabeca: aj.cabeca, medidas, o });
 }
 const solta = p => p.modelo.forEach(({ geo, dura, mat }) => { geo.dispose(); dura?.dispose(); mat.map?.dispose(); mat.dispose(); });
 
@@ -76,18 +81,21 @@ async function preparaBaixar() {
 }
 
 // Um corpo de fora já vem vestido: a roupa do jogo sai e fica guardada para quando o corpo do jogo voltar.
-const ROUPA = ['tronco', 'quadril', 'bracos', 'pes', 'costas', 'cabeca'];
+const ROUPA = ['tronco', 'quadril', 'bracos', 'pes', 'costas', 'cabeca'], GUARDA = [...ROUPA, 'asas'];
 function trocaCorpo(id) {
-  const s = escolha(), antes = s.corpo; if (id && !antes) { G.opt.roupaAntes = Object.fromEntries(ROUPA.map(l => [l, s[l]])); for (const l of ROUPA) s[l] = ''; }
-  if (!id && antes) Object.assign(s, G.opt.roupaAntes || Object.fromEntries(ROUPA.map(l => [l, quem.ficha.roupa[l]])));
+  const s = escolha(), antes = s.corpo; if (id && !antes) { G.opt.roupaAntes = Object.fromEntries(GUARDA.map(l => [l, s[l]])); for (const l of ROUPA) s[l] = ''; }
+  if (id) Object.assign(s, CORPOS.find(c => c.id === id)?.veste);
+  if (!id && antes) Object.assign(s, G.opt.roupaAntes || Object.fromEntries(GUARDA.map(l => [l, quem.ficha.roupa[l]])));
 }
 function troca(l, id) { if (l === 'corpo') trocaCorpo(id); escolha()[l] = id; G.guardaOpt?.(); veste(); mostra(); }
+// Peitoral e enfeite de cabeça foram feitos nas medidas do corpo do jogo; num corpo de fora eles atravessam, então o conjunto entra sem eles.
+const conjunto = c => { const o = { ...CONJUNTOS[c] }; if (escolha().corpo) o.tronco = o.cabeca = ''; return o; };
 function mostra() {
   const s = escolha(), usa = pecas(), alvo = usa[lugar]; G.olhaRosto = ['rosto', 'cabelo', 'cabeca'].includes(lugar); // a câmera chega perto
-  for (const b of $('rConj').children) { const c = CONJUNTOS[b.dataset.c]; b.setAttribute('aria-pressed', Object.keys(c).every(l => (s[l] || '') === c[l])); }
-  for (const l in LUGARES) { const e = $('r_' + l); e.querySelector('b').textContent = usa[l]?.nome || (l === 'corpo' ? 'Do jogo' : 'Nada'); e.classList.toggle('sel', l === lugar); }
+  for (const b of $('rConj').children) { const c = conjunto(b.dataset.c); b.setAttribute('aria-pressed', Object.keys(c).every(l => (s[l] || '') === c[l])); }
+  for (const l in LUGARES) { const e = $('r_' + l); e.querySelector('b').textContent = ((l === 'rosto' || l === 'cabelo') && usa.corpo?.cabeca ? 'Do corpo' : usa[l]?.nome) || (l === 'corpo' ? 'Do jogo' : 'Nada'); e.classList.toggle('sel', l === lugar); }
   $('rPeca').textContent = alvo ? `${LUGARES[lugar]}: ${alvo.nome}` : `${LUGARES[lugar]}: nada vestido`;
-  const cor = alvo && !alvo.modelo && !alvo.asas; $('rMolde').disabled = $('rTex').disabled = !cor; $('rSemTex').hidden = !(cor && texturas[alvo.id]); $('rApaga').hidden = !alvo?.modelo; $('rAjuste').hidden = !alvo?.encaixe; $('rAjusteCorpo').hidden = !alvo?.ossos; if (alvo?.ossos) $('rCabeca').textContent = alvo.cabeca ? 'Usar a cabeça do jogo' : 'Usar a cabeça do arquivo';
+  const cor = alvo && !alvo.modelo && !alvo.asas && !alvo.arquivo; $('rMolde').disabled = $('rTex').disabled = !cor; $('rSemTex').hidden = !(cor && texturas[alvo.id]); $('rApaga').hidden = !alvo?.modelo || alvo.pronto; $('rAjuste').hidden = !alvo?.encaixe; $('rAjusteCorpo').hidden = !alvo?.ossos || alvo.pronto; if (alvo?.ossos) $('rCabeca').textContent = alvo.cabeca ? 'Usar a cabeça do jogo' : 'Usar a cabeça do arquivo';
 }
 
 const explica = e => e?.claro || /^(Nenhuma|Peça)/.test(e?.message) ? e : /DRACO|meshopt|KTX2/i.test(e?.message) ? new Error('Esse arquivo está comprimido. Exporte de novo em .glb sem compressão.') : new Error('Não consegui abrir esse modelo. Exporte como .glb, sem compressão.');
@@ -106,9 +114,10 @@ async function trazCorpo(f) {
 }
 
 export async function montaGuardaRoupa(h) {
-  quem = h; const pega = (acc, f) => { const i = document.createElement('input'); i.type = 'file'; i.accept = acc; i.onchange = () => i.files[0] && f(i.files[0]); i.click(); };
+  quem = h; if (!G.opt.aikoNova) { G.opt.aikoNova = 1; if (!escolha().corpo) { trocaCorpo('aiko'); escolha().corpo = 'aiko'; } G.guardaOpt?.(); } // quem já jogava recebe a Aiko nova uma vez; depois vale a escolha
+  const pega = (acc, f) => { const i = document.createElement('input'); i.type = 'file'; i.accept = acc; i.onchange = () => i.files[0] && f(i.files[0]); i.click(); };
   $('rConj').innerHTML = Object.keys(CONJUNTOS).map(c => `<button data-c="${c}">${c}</button>`).join('');
-  $('rConj').onclick = e => { const c = CONJUNTOS[e.target.dataset?.c]; if (c) { G.opt.roupa = { ...escolha(), ...c }; G.guardaOpt?.(); veste(); mostra(); } };
+  $('rConj').onclick = e => { const n = e.target.dataset?.c; if (n) { const c = conjunto(n); G.opt.roupa = { ...escolha(), ...c }; G.guardaOpt?.(); veste(); mostra(); } };
   $('rLugares').innerHTML = Object.entries(LUGARES).map(([l, n]) => `<div class="linha peca" id="r_${l}" data-l="${l}"><button data-n="-1" aria-label="${n}: anterior">‹</button><span><small>${n}</small><b></b></span><button data-n="1" aria-label="${n}: próxima">›</button></div>`).join('');
   $('rLugares').onclick = e => { const r = e.target.closest('.peca'); if (!r) return; lugar = r.dataset.l; const n = +e.target.dataset.n; if (!n) return mostra(); const l = doLugar(lugar), i = Math.max(0, l.findIndex(p => (p?.id || '') === escolha()[lugar])); troca(lugar, l[(i + n + l.length) % l.length]?.id || ''); };
   $('rMolde').onclick = tenta(async () => { const p = pecas()[lugar]; await baixa(`textura-${p.id}.png`, await molde(p)); avisa(`Pinte cada quadro do molde e traga de volta em "Usar minha textura".`); });
@@ -136,7 +145,7 @@ export async function montaGuardaRoupa(h) {
     else { avisa('Ajustando o corte…'); await new Promise(r => setTimeout(r, 30)); const dados = await pegaBruto(p.id); if (!dados) throw new Error('O arquivo original não está mais guardado. Traga a cabeça de novo.'); o = await esculpe({ ...o, dados, aj: { ...aj, corte: Math.max(0, aj.corte + d) } }); await montaCabeca(o); veste(); mostra(); avisa('Corte ajustado.'); }
     await guarda('modelo:' + o.id, o);
   });
-  veste(); mostra(); preparaBaixar();
+  veste(); mostra(); preparaBaixar(); await buscando;
   try { // o que já foi trazido antes; um arquivo ruim não impede os outros
     let algo = false; for (const [k, v] of await guardados()) try { if (k.startsWith('tex:')) trocaTextura(k.slice(4), await leTextura(v)); else if (v.cabeca) await montaCabeca(v); else if (v.corpo) await montaCorpo(v); else await traz(v); algo = true; } catch { /* arquivo que não abre mais */ }
     if (algo) { veste(); mostra(); }
