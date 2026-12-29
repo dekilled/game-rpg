@@ -22,7 +22,7 @@ export function veste() { const p = pecas(); if (p.corpo?.arquivo) buscaCorpo(p.
 let buscando = null; // corpo do jogo que ainda não foi baixado: ela aparece com o corpo comum até ele chegar
 function buscaCorpo(c) {
   if (buscando) return buscando; avisa('Buscando o corpo…');
-  buscando = (async () => { try { const r = await fetch(new URL(`../personagens/modelos/${c.arquivo}`, import.meta.url)); if (!r.ok) throw 0; const o = await moldaCorpo({ id: c.id, nome: c.nome, dados: await r.arrayBuffer(), aj: { ...AJUSTE_CORPO } }), p = await montaCorpo(o); p.pronto = true; veste(); mostra(); avisa(`${c.nome}: ${p.tri} triângulos.`); } catch { avisa('Não consegui baixar esse corpo. Confira a internet e escolha de novo.', true); } finally { buscando = null; } })();
+  buscando = (async () => { try { const r = await fetch(new URL(`../personagens/modelos/${c.arquivo}`, import.meta.url)); if (!r.ok) throw 0; const o = await moldaCorpo({ id: c.id, nome: c.nome, dados: await r.arrayBuffer(), aj: { ...AJUSTE_CORPO } }), p = await montaCorpo(o); p.pronto = true; p.olhos = c.olhos; veste(); mostra(); avisa(`${c.nome}: ${p.tri} triângulos.`); } catch { avisa('Não consegui baixar esse corpo. Confira a internet e escolha de novo.', true); } finally { buscando = null; } })();
 }
 
 async function leTextura(blob, max = 1024) {

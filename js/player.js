@@ -270,6 +270,8 @@ export class Player {
   // A mão que conjura é a esquerda, a não ser que ela esteja ocupada com o arco ou um objeto.
   get maoMagia() { return this.carrega ? this.carrega.lado === 'L' ? 'R' : 'L' : this.arqueira && this.ars.naMao ? 'R' : 'L'; }
   get conjurando() { return (this.carga > .12 && !this.corda) || this.magT > .06 || !!this.tk; }
+  // Quanto os olhos brilham, de 0 a 1: crescem com a carga, ficam cheios ao lançar e somem aos poucos.
+  get olhar() { return this.dead ? 0 : this.magT > 0 || this.tk ? 1 : this.carga > .12 && !this.corda ? clamp(this.carga / .55, .35, 1) : 0; }
   rumo() { return this.mode === 'fly' && !G.fp ? fwd(this.yaw, this.pitch) : G.fp ? fwd(G.cam.yaw, -G.cam.pitch) : fwd(G.cam.yaw, clamp(-G.cam.pitch + .18, -.6, .9)); }
   trocaMagia(n) { this.carga = 0; solta(this); this.mag = (this.mag + n + this.magias.length) % this.magias.length; G.opt.magia = this.magia; G.guardaOpt?.(); G.toast(MAGIAS[this.magia].nome); emit('trocamagia'); }
   lancaMagia(forte) {
@@ -694,7 +696,7 @@ export class Player {
     this.ars.atualiza(dt, { luta, deitada: ocupa || this.dead || !!this.preso || (this.mode === 'fly' && !luta) || (a?.k === 'interage'), puxa: c && this.ars.naMao && !this.ars.ocupado ? clamp(c.t / .85, 0, 1) : null, mira: c?.d || (this.folga > 0 && !a ? this.miraF : null) });
     const l = this.maoMagia, voa = this.mode === 'fly';
     if (this.conjurando && (voa || l === 'R' || this.tk)) this.corpo.pede(l, V().copy(this.c).addScaledVector(this.rumo(), voa ? 1.05 : .75).addScaledVector(right(this.yaw), l === 'L' ? -.2 : .2).add(V(0, voa ? -.02 : G.fp ? .22 : .32, 0)), { k: 20 });
-    this.escondeMaos(dt); this.corpo.aplica(dt); this.h.root.updateMatrixWorld(true); mantem(this, dt); brilho(this, this.magia, this.dead || !this.conjurando || this.magT > .06 ? 0 : this.tk ? .8 : clamp(this.carga / .55, 0, 1) + (this.carga > .55 ? .5 : 0), l);
+    this.escondeMaos(dt); this.corpo.aplica(dt); const alvoO = this.olhar; this.luzO = Math.max(0, damp(this.luzO || 0, alvoO ? alvoO : -.06, alvoO ? 14 : 2.2, dt)); this.h.roupeiro.brilhaOlhos(this.luzO, this.luzO ? G.camera.position.distanceTo(this.c) : 0); this.h.root.updateMatrixWorld(true); mantem(this, dt); brilho(this, this.magia, this.dead || !this.conjurando || this.magT > .06 ? 0 : this.tk ? .8 : clamp(this.carga / .55, 0, 1) + (this.carga > .55 ? .5 : 0), l);
   }
   // Em primeira pessoa as mãos ficam fora da vista e só sobem quando têm o que fazer.
   escondeMaos(dt) {

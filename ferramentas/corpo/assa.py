@@ -38,6 +38,12 @@ else:
     ro=cv2.imread(os.path.join(os.path.dirname(__file__),'../../personagens/texturas/aiko-rosto.webp')).astype(np.float32); ff=pele&(y>1.655)&(y<1.835)&(z>.03)&(ax<.066); X=(398+x/.00039-90)/616*768; yy=np.interp(1.9-y,[1.9-1.835,1.9-1.775,1.9-1.755,1.9-1.711,1.9-1.69,1.9-1.655],[170,349,400,538,609,718]); Y=(yy-130)/616*768
     k=np.where(ff)[0]; cc=np.concatenate([cv2.remap(ro,X[k[i:i+30000],None].astype(np.float32),Y[k[i:i+30000],None].astype(np.float32),cv2.INTER_LINEAR)[:,0] for i in range(0,len(k),30000)]); cor[k]=cc
     rel=1+.45*((hn-n)*np.stack([0*z,0*z+.7,np.sign(z)*.6],-1)).sum(1); cor*=np.clip(rel,.72,1.18)[:,None]
+for ox,oy,oz,R in json.loads(os.environ.get('OLHOS','[]')): # íris azul por cima da original: centro no espaço do modelo e raio, em metros
+    dx,dy=q[:,0]-ox,q[:,1]-oy; d=np.hypot(dx,dy)/R; perto=(np.abs(q[:,2]-oz)<.012)&(d<1.15); st=lambda a,b,v:np.clip((v-a)/(b-a),0,1)**2*(3-2*np.clip((v-a)/(b-a),0,1)); an=np.arctan2(dy,dx)
+    raio=.5+.5*np.sin(an*17+np.sin(an*5)*2); claro,fundo,aro,pup=map(np.float32,([255,214,120],[226,128,40],[110,48,16],[34,16,10])) # BGR
+    c=fundo+(claro-fundo)*(np.clip(1-d,0,1)*.75+raio*.25+np.clip(-dy/R,0,1)*.35).clip(0,1)[:,None]; c=c+(aro-c)*(st(.74,.98,d)*.85)[:,None]; c=c+(pup-c)*(1-st(.3,.42,d))[:,None]
+    c*=(1-.42*st(.35,.95,dy/R))[:,None]; b=1-st(.12,.24,np.hypot(dx/R+.3,dy/R-.32)); c=c+(np.float32([255,252,246])-c)*b[:,None]
+    a=((1-st(.88,1.08,d))*(1-st(.72,.92,dy/R))*perto)[:,None]; cor=cor*(1-a)+c*a; k=np.argmin(np.where(perto,d,9)); print('olho',int(perto.sum()),'texels, uv',((xs[k]+.5)/LADO).round(5),((ys[k]+.5)/LADO).round(5))
 img=np.zeros((LADO,LADO,3),np.float32); img[ys,xs]=cor; m=np.zeros((LADO,LADO),np.uint8); m[ys,xs]=1
 for _ in range(8): # estica a borda das ilhas
     kk=np.ones((3,3)); so=cv2.filter2D(img*m[...,None],-1,kk); ct=cv2.filter2D(m.astype(np.float32),-1,kk); nv=(m==0)&(ct>0); img[nv]=so[nv]/ct[nv][:,None]; m[nv]=1

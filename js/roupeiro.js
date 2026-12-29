@@ -8,6 +8,12 @@ const PINTURAS = new URL('../personagens/texturas/', import.meta.url).href, clar
 // Sombra macia para o rosto: em degraus duros a pele fica manchada.
 export const macio = new T.DataTexture(claro, 8, 1, T.RedFormat); macio.minFilter = macio.magFilter = T.LinearFilter; macio.needsUpdate = true;
 
+// Olhos que brilham: a íris acende na própria textura e um halo aparece na frente. Apagado, não custa desenho nenhum.
+let halo; const fazHalo = () => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 64; const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); [[0, .8], [.14, .7], [.3, .34], [.6, .09], [1, 0]].forEach(([p, a]) => g.addColorStop(p, `rgba(255,255,255,${a})`)); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); };
+function acende(mat, cor) {
+  const luz = { value: new T.Color(0) }; mat.userData.luz = luz; mat.userData.cor = new T.Color(cor); mat.customProgramCacheKey = () => 'olhos';
+  mat.onBeforeCompile = s => { s.uniforms.luzOlhos = luz; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 luzOlhos;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_MAP\ntotalEmissiveRadiance += luzOlhos * smoothstep(.1, .35, sampledDiffuseColor.b - sampledDiffuseColor.r);\n#endif'); };
+}
 export function pena(len, w) {
   const s = new T.Shape(); s.moveTo(0, 0);
   s.bezierCurveTo(w * .9, -len * .2, w * .75, -len * .8, w * .1, -len);
@@ -87,14 +93,24 @@ export class Roupeiro {
   pintura(nome, trazida) { const m = this.pele ||= new T.MeshToonMaterial({ vertexColors: true, gradientMap: macio }); this.pinturas ||= {}; m.map = trazida || (this.pinturas[nome] ||= carrega(PINTURAS + nome)); m.needsUpdate = true; return m; }
   // Corpo inteiro trazido de fora: malhas que dobram, presas às juntas do jogo. Uma malha por região, para a primeira pessoa esconder o que taparia a vista.
   fazCorpo(p) {
+    if (p.olhos && p.cabeca) { for (const { mat } of p.modelo) if (!mat.userData.luz) acende(mat, p.olhos.cor); this.fazOlhos(p.olhos); }
     const ossos = p.ossos.map(k => this.J[k] || this.asas[k.endsWith('L') ? 0 : 1][k.startsWith('asa') ? 'a' : 'b']), esq = new T.Skeleton(ossos, p.inv), c = this.corpo = { cabeca: [], tronco: [], bracos: [], pernas: [], asas: [], esq };
     for (const { geo, dura, mat, grupo } of p.modelo) { if (grupo === 'cabeca' && !p.cabeca) continue; const m = new T.SkinnedMesh(geo, mat); m.userData = { mantem: true, geo, dura }; m.castShadow = true; m.frustumCulled = false; this.prende(this.J.pelvis.parent, m); m.bind(esq, new T.Matrix4()); c[grupo].push(m); }
+  }
+  fazOlhos({ cor, lugar }) {
+    const mat = this.extra(new T.SpriteMaterial({ map: halo ||= fazHalo(), color: cor, blending: T.AdditiveBlending, depthWrite: false, transparent: true }));
+    this.olhos = lugar.map(([x, y, z]) => { const s = new T.Sprite(mat); s.position.set(x, y, z + .012); s.visible = false; return this.prende(this.J.head, s); });
+  }
+  // q: 0 apagado, 1 aceso
+  brilhaOlhos(q, longe = 0) { // longe: metros até a câmera. O halo cresce um pouco para ainda ser visto de longe.
+    if (!this.olhos || (!q && !this.olhar)) return; this.olhar = q; const { luz, cor } = this.usa.corpo.modelo[0].mat.userData;
+    luz.value.copy(cor).multiplyScalar(q * 2); for (const s of this.olhos) { s.visible = q > 0; const k = (.6 + q * .4) * (1 + Math.min(1.6, longe * .22)); s.scale.set(.085 * k, .05 * k, 1); s.material.opacity = q * .8; }
   }
   // Primeira pessoa: o que some, igual ao corpo do jogo.
   dentro(cabeca, tronco, bracos) { const c = this.corpo; if (!c) return; const v = (g, on) => c[g].forEach(m => m.visible = on); v('cabeca', !cabeca); v('tronco', !tronco); v('bracos', !bracos); v('asas', this.asas[0].mirror.visible); c.bracos.forEach(m => m.geometry = tronco ? m.userData.dura : m.userData.geo); }
   extra(m) { this.extras.push(m); return m; }
   prende(pai, m) { pai.add(m); this.extras.push(m); return m; }
-  limpa() { this.corpo?.esq.dispose(); for (const o of this.extras) { if (o.isMaterial) o.dispose(); else { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.mantem) m.geometry.dispose(); }); } } this.extras = []; this.saia = []; this.capa = []; this.fios = []; this.saiao = null; this.malhas = {}; }
+  limpa() { this.corpo?.esq.dispose(); for (const o of this.extras) { if (o.isMaterial) o.dispose(); else { o.removeFromParent(); o.traverse(m => { if (m.isMesh && !m.userData.mantem) m.geometry.dispose(); }); } } this.extras = []; this.saia = []; this.capa = []; this.fios = []; this.saiao = this.olhos = null; this.olhar = 0; this.malhas = {}; }
   // Mecha de cabelo em elos. solto: cai rente às costas em vez de sair como rabo de cavalo.
   fazFio({ p, elo, raios, c, c2, laco, larg = 1, solto = false }) {
     let pai = this.J.head; const elos = [];
