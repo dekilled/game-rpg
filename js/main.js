@@ -11,6 +11,7 @@ import { podeSacudir } from './agua.js';
 import { montaGuardaRoupa } from './guardaroupa.js';
 import { MAGIAS, montaMagias, zeraMagias, atualizaMagias } from './magias.js';
 import { Enemy, updateShots, clearAll } from './enemies.js';
+import { traz, pronta, chegando } from './criatura.js';
 
 const $ = id => document.getElementById(id);
 const save = (k, v) => { try { localStorage.setItem('elfa.' + k, JSON.stringify(v)); } catch { /* sem armazenamento */ } };
@@ -148,6 +149,7 @@ function updateHud(dt) {
   set('rolar', P.podeRolar, v => { $('lVoo').textContent = v ? 'Rolar' : ACTION[P.mode][1]; $('bVoo').classList.toggle('pulsa', v); });
   // Anel em volta do botão: quanto resta do tempo de voo. Vermelho nos últimos segundos e enquanto as asas descansam.
   set('tv', Math.round(P.tv * 50), v => $('bVoo').style.setProperty('--t', v * 2 + '%')); set('tvc', P.tv < 1 || P.mode === 'fly', v => $('bVoo').classList.toggle('tempo', v)); set('tvf', P.semVoo || (P.mode === 'fly' && P.tv * tempoAt(P.nivel) <= 4), v => $('bVoo').classList.toggle('fim', v));
+  set('jogada', P.jogada > .7 && !P.dead, v => $('bAsa').classList.toggle('pulsa', v));
   set('estol', P.mode === 'fly' ? P.aviso : 0, v => { $('estol').className = 'hud' + (v ? ' on' : '') + (v === 1 ? ' leve' : ''); $('bAsa').classList.toggle('pulsa', v > 0); if (v) $('estolT').textContent = ['', 'Subindo sem força', 'Vai perder sustentação!', 'Caindo: ganhando velocidade'][v]; });
   if (P.aviso) $('estolB').style.transform = `scaleX(${P.aviso === 3 ? 0 : P.aviso === 1 ? 1 : 1 - P.stall})`;
   set('atk', P.preso || (P.tk && P.tk.tipo !== 'item') ? 'Arremessar' : P.carrega ? 'Usar' : P.arqueira ? 'Puxar' : P.contra > 0 ? 'Contra!' : 'Atacar', v => { $('lAtaque').textContent = v; $('bAtaque').classList.toggle('pulsa', v === 'Arremessar' || v === 'Contra!'); });
@@ -276,10 +278,13 @@ function waves(dt) {
   const label = s => set('onda', s, v => $('onda').textContent = v), left = G.enemies.filter(e => e.alive).length;
   if (left) return label(`Onda ${waveN} · restam ${left}`);
   if ((waveT -= dt) > 0) return label(`Onda ${waveN + 1} em ${Math.ceil(waveT)}`);
+  if (chegando('ogro') && waveT > -8) return label('O ogro está chegando…'); // só na primeira vez, enquanto o arquivo baixa
   const n = ++waveN; waveT = 4; if (n > (load('recorde') || 0)) save('recorde', n); if (n > 1) P.hp = Math.min(100, P.hp + 30);
   const o = { hp: 1 + n * .06, pow: 1 + n * .04 }, add = (t, d, y, x) => G.enemies.push(new Enemy(t, ...near(d, y), { ...o, ...x }));
   if (n % 5 === 0) { if (n % 10) add('corvo', 26, 14, { boss: true }); else add('golem', 26, 0, { boss: true }); add('olho', 24, 12); if (n > 5) add('corvo', 22, 10); G.toast('Chefe!', 'ruim'); return; }
-  for (let i = 0; i < Math.min(3, 1 + Math.floor(n / 4)); i++) add('golem', rnd(16, 26), 0);
+  const og = pronta('ogro') ? n === 1 ? 1 : Math.min(2, n % 2 + Math.floor(n / 6)) : 0; if (n === 1 && og) { add('ogro', 17, 0); G.toast('Um ogro!', 'ruim'); return; } // a primeira onda é só ele
+  for (let i = 0; i < og; i++) add('ogro', rnd(16, 26), 0);
+  for (let i = og; i < Math.min(3, 1 + Math.floor(n / 4)); i++) add('golem', rnd(16, 26), 0);
   for (let i = 0; i < Math.min(4, Math.ceil(n / 2)); i++) add('corvo', rnd(18, 28), rnd(8, 16));
   for (let i = 0; i < Math.min(3, Math.floor(n / 2)); i++) add('olho', rnd(20, 30), rnd(8, 14));
   G.toast('Onda ' + n);
@@ -292,7 +297,7 @@ function panel(id) {
 }
 function start(mode, from = 0) {
   startAudio(); clearAll(); G.mode = mode; P.reset(); clearInput(); hud = {}; G.ev = {}; G.combo = G.slow = G.stop = G.shake = 0; zeraObjetos(); zeraMagias(); for (const r of rings) r.cd = 0;
-  cam.yaw = 0; cam.pitch = .18; cam.look.copy(P.c); I.lookT = -9; spawnT = 0; lesson = from; waveN = from; waveT = 2.5;
+  cam.yaw = 0; cam.pitch = .18; cam.look.copy(P.c); I.lookT = -9; spawnT = 0; lesson = from; waveN = from; waveT = 2.5; if (mode === 'combate') traz('ogro');
   $('licao').hidden = true; $('onda').textContent = mode === 'treino' ? 'Treino' : ''; if (mode === 'treino') showLesson(); panel(null); resize();
 }
 function menu() { clearAll(); P.reset(); P.p.set(0, 9, -8); P.mode = 'hover'; P.yaw = .25; G.mode = 'menu'; panel('inicio'); $('rec').textContent = load('recorde') ? `Nível ${G.nivel} · voo ${G.voo} · recorde: onda ${load('recorde')}` : ''; resize(); }

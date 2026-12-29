@@ -9,6 +9,8 @@ Para rodar: sirva a pasta com qualquer servidor estático (`python3 -m http.serv
 | Arquivo | O que tem |
 | --- | --- |
 | `js/player.js` | Movimento, voo, acrobacias, golpes, guarda e esquiva |
+| `js/criatura.js` | Criaturas com malha e esqueleto em `.glb`: baixa uma vez e reaproveita |
+| `js/ogro.js` | O ogro: aviso, golpes, martelo de tronco, passada, tranco ao apanhar e queda |
 | `js/enemies.js` | Inimigos, IA e projéteis |
 | `personagens/` | Corpo, cabelo e roupas, só dados. Formato e troca de texturas e modelos em `personagens/GUIA.md` |
 | `js/roupeiro.js` | Monta corpo e roupas a partir dos dados, molde de textura, entrada e saída de `.glb` |

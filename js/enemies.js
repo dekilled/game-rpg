@@ -2,10 +2,12 @@
 import { T, G, V, clamp, damp, dampAng, rnd, fwd, right, yawOf, pitchOf, merge, toon, solid, emit } from './core.js';
 import { floorAt, collide, LIMIT } from './world.js';
 import { burst, wave, snd } from './fx.js';
+import { corpoOgro, pensaOgro, desenhaOgro, doiOgro, derruba, enfurece, atualizaCaidos, limpaCaidos } from './ogro.js';
 
 const ico = (r, d = 0) => new T.IcosahedronGeometry(r, d), oct = r => new T.OctahedronGeometry(r), cone = (r, h, n = 6) => new T.ConeGeometry(r, h, n);
 const TYPES = {
   golem: { nome: 'Golem de pedra', hp: 85, r: 1.25, cy: 1.6, xp: 30 },
+  ogro: { nome: 'Ogro', hp: 140, r: 1.2, cy: 1.6, xp: 45, malha: true },
   corvo: { nome: 'Corvo sombrio', hp: 48, r: .95, cy: 0, voa: true, xp: 24 },
   olho: { nome: 'Sentinela', hp: 36, r: .8, cy: 0, voa: true, xp: 20 },
   boneco: { nome: 'Alvo de treino', hp: 90, r: .8, cy: 1.2, treino: true },
@@ -15,6 +17,7 @@ const cache = {};
 const geo = (k, f) => cache[k] ??= f();
 
 function model(type) {
+  if (type === 'ogro') return corpoOgro();
   const mat = toon(), g = new T.Group(), P = { mat, g };
   const add = (key, parts, parent = g, flat = true) => { const m = solid(geo(type + key, () => merge(parts, flat)), mat, !flat); parent.add(m); return m; };
   const pivot = (x, y, z, parent = g) => { const o = new T.Group(); o.position.set(x, y, z); parent.add(o); return o; };
@@ -54,7 +57,7 @@ const gelo = ico(1);
 const MAXATK = 2; // quantos inimigos podem atacar ao mesmo tempo
 export class Enemy {
   constructor(type, x, y, z, o = {}) {
-    Object.assign(this, { type, d: TYPES[type], alive: true, fogo: 0, brasa: 0, frio: 0, gelo: 0, aliado: 0, dono: null, yaw: 0, st: 'livre', t: rnd(1, 2.4), flash: 0, ph: rnd(9), side: Math.random() < .5 ? 1 : -1, boss: !!o.boss, home: V(x, y, z), tilt: 0 });
+    Object.assign(this, { type, d: TYPES[type], alive: true, fogo: 0, brasa: 0, frio: 0, gelo: 0, aliado: 0, dono: null, yaw: 0, st: 'livre', t: rnd(1, 2.4), flash: 0, ph: rnd(9), side: Math.random() < .5 ? 1 : -1, boss: !!o.boss, home: V(x, y, z), tilt: 0, fase: rnd(6), ph0: rnd(9), dor: 0, dorL: 1, firme: 0 });
     const k = this.k = o.boss ? 1.9 : 1;
     this.name = o.boss ? (type === 'corvo' ? 'Rei dos corvos' : 'Golem ancião') : this.d.nome;
     this.max = this.hp = Math.round(this.d.hp * (o.boss ? 5 : 1) * (o.hp || 1)); this.r = this.d.r * k; this.pow = (o.pow || 1) * (o.boss ? 1.4 : 1);
@@ -74,7 +77,7 @@ export class Enemy {
   // ---------- estados das magias ----------
   congela(t) {
     if (!this.alive) return false; this.fogo = 0; if (this.boss) { this.frio = t * 1.5; return false; } this.gelo = t; this.v.set(0, 0, 0); this.jogado = false; if (this.st !== 'preso') this.st = 'gelado';
-    this.bloco ??= new T.Mesh(gelo, new T.MeshBasicMaterial({ color: '#a9e2ff', transparent: true, opacity: .5, depthWrite: false })); this.bloco.scale.setScalar(this.r * 1.35 / this.k); this.bloco.position.y = this.d.cy; this.bloco.rotation.y = rnd(3); this.m.g.add(this.bloco); return true;
+    this.bloco ??= new T.Mesh(gelo, new T.MeshBasicMaterial({ color: '#a9e2ff', transparent: true, opacity: .5, depthWrite: false })); this.bloco.scale.setScalar(this.r * 1.35 / this.k); if (this.d.malha) this.bloco.scale.y *= 1.4; this.bloco.position.y = this.d.cy; this.bloco.rotation.y = rnd(3); this.m.g.add(this.bloco); return true;
   }
   descongela() { if (!this.gelo) return; this.gelo = 0; if (this.st === 'gelado') { this.st = 'tonto'; this.t = .4; } if (this.bloco) { this.m.g.remove(this.bloco); this.bloco.material.dispose(); this.bloco = null; } if (this.alive) { burst(this.c, '#dff4ff', 18, 7, .15, .6, 10); snd('gelo'); } }
   // Dominada, a criatura mira nas outras. O alvo se passa pelo jogador para a mesma IA servir.
@@ -100,7 +103,7 @@ export class Enemy {
     if (this.gelo && !o.leve) { dmg *= 1.6; this.descongela(); emit('quebra'); } // o golpe quebra o gelo e dói mais
     if (this.st === 'tonto') dmg *= 1.5;
     dmg = Math.round(dmg * (1 + Math.min(.5, G.combo * .015))); this.hp -= dmg; this.flash = o.leve ? .5 : 1; if (o.leve) { G.number(this.c, dmg); if (this.hp <= 0) this.die(); return; } G.combo++; G.comboT = 3;
-    G.number(this.c, dmg, dmg > 28); snd('bate'); burst(this.c, '#fff3c9', 7, 8, .11, .35); burst(this.c, '#7ff0d4', 5, 6, .09, .4);
+    if (this.d.malha) { enfurece(this); doiOgro(this, dir, dmg); this.firme += dmg; } G.number(this.c, dmg, dmg > 28); snd('bate'); burst(this.c, '#fff3c9', 7, 8, .11, .35); burst(this.c, '#7ff0d4', 5, 6, .09, .4);
     if (this.hp <= 0) return this.die();
     const heavy = this.boss ? .15 : this.d.treino ? .4 : 1;
     if (o.launch && !this.boss) { this.v.set(dir.x * 1.5, o.launch, dir.z * 1.5); this.st = 'solto'; this.t = 1.5; }
@@ -108,15 +111,16 @@ export class Enemy {
     else if (o.hang && this.st === 'solto') { this.v.set(0, 4, 0); this.t = 1.3; }
     else {
       this.v.addScaledVector(dir, (o.kb || 2.5) * heavy);
-      if (!this.boss && !this.d.treino && !['solto', 'tonto'].includes(this.st) && (this.type !== 'golem' || o.kb)) { this.st = 'abalado'; this.t = .35; }
+      if (!this.boss && !this.d.treino && !['solto', 'tonto'].includes(this.st) && (this.d.malha ? this.firme > 45 : this.type !== 'golem' || o.kb)) { this.firme = 0; this.st = 'abalado'; this.t = .35; }
     }
   }
   die() {
-    this.remove(); snd('morre'); emit('abate'); burst(this.c, '#c79bff', 26, 10, .2, .8, 2); burst(this.c, '#ffe08a', 12, 6, .13, .9, -2); wave(this.c, '#fff', this.r * 4, .4, G.camera.quaternion);
+    if (this.d.malha) { this.alive = false; this.gelo = 0; if (this.bloco) { this.m.g.remove(this.bloco); this.bloco.material.dispose(); this.bloco = null; } derruba(this); emit('abate'); burst(this.c, '#fff3c9', 14, 8, .14, .5); } else {
+    this.remove(); snd('morre'); emit('abate'); burst(this.c, '#c79bff', 26, 10, .2, .8, 2); burst(this.c, '#ffe08a', 12, 6, .13, .9, -2); wave(this.c, '#fff', this.r * 4, .4, G.camera.quaternion); }
     if (!this.d.treino) G.ganhaXp?.(this.boss ? 150 : this.d.xp);
     G.player.hp = Math.min(100, G.player.hp + 6); G.player.gain(8);
   }
-  remove() { this.alive = false; this.descongela(); G.scene.remove(this.m.g); this.m.mat.dispose(); this.m.glow?.dispose(); }
+  remove() { this.alive = false; this.descongela(); G.scene.remove(this.m.g); this.m.mat.dispose(); this.m.glow?.dispose(); this.m.solta?.(); }
 
   warn(t) { this.st = 'prepara'; this.t = t; snd('alerta'); }
   update(dt) {
@@ -128,7 +132,7 @@ export class Enemy {
       else { this.p.copy(P.c).addScaledVector(fwd(P.yaw, P.mode === 'fly' ? P.pitch : 0), this.r + .75).y -= this.d.cy * this.k + (P.mode === 'fly' ? .5 : 0); this.yaw = P.yaw + Math.PI; this.tilt = Math.sin(G.time * 18) * .12; this.place(); this.draw(dt); return; }
     }
     if (this.st === 'solto') {
-      this.v.y -= 15 * dt; this.p.addScaledVector(this.v, dt); this.tilt += dt * 9;
+      this.v.y -= 15 * dt; this.p.addScaledVector(this.v, dt); this.tilt = this.d.malha ? Math.max(-1.35, this.tilt - dt * 4) : this.tilt + dt * 9;
       if (this.jogado) for (const e of G.enemies) if (e !== this && e.alive && e.c.distanceTo(this.c) < e.r + this.r + .4) { this.jogado = false; const d = this.v.clone().normalize(); G.stop = .1; G.shake = .4; e.hit(26, d, { kb: 14 }); this.v.multiplyScalar(-.25); this.hit(22, d); if (!this.alive) return; break; }
       const f = floorAt(this.p.x, this.p.z, this.p.y + 1, this.d.voa ? 0 : 1.4) + (this.d.voa ? this.r * .7 : 0);
       if (this.p.y <= f) {
@@ -183,6 +187,8 @@ export class Enemy {
     this.p.addScaledVector(this.v, dt); const fl = floorAt(this.p.x, this.p.z, this.p.y + 1, this.d.voa ? 0 : 1.4); this.p.y = this.p.y > fl + .2 ? Math.max(fl, this.p.y - 20 * dt) : fl;
   }
 
+  ogro(dt, P, to, dist, flat, y) { pensaOgro(this, dt, P, to, dist, flat, y); }
+
   // Persegue pelo ar, avisa e mergulha em linha: dá para esquivar com tonneau ou looping.
   corvo(dt, P, to, dist, flat, y) {
     const w = V();
@@ -219,11 +225,11 @@ export class Enemy {
   }
 
   draw(dt) {
-    const m = this.m, prep = this.st === 'prepara', w = prep ? .35 + Math.sin(G.time * 30) * .3 : 0, k = 1 - Math.exp(-10 * dt);
-    m.mat.emissive.setRGB(this.flash * .9 + w, this.flash * .9 + w * .12, this.flash * .8); this.danger = (prep || this.st === 'ataca') && !(this.aliado > 0);
+    const m = this.m, prep = this.st === 'prepara', w = prep ? (.35 + Math.sin(G.time * 30) * .3) * (this.d.malha ? .55 : 1) : 0, k = 1 - Math.exp(-10 * dt);
+    const fl = this.flash * (this.d.malha ? .32 : 1); m.mat.emissive.setRGB(fl * .9 + w, fl * .9 + w * .12, fl * .8); this.danger = (prep || this.st === 'ataca') && !(this.aliado > 0);
     if (this.aliado > 0) { m.mat.emissive.r += .28; m.mat.emissive.b += .22; } if (this.gelo || this.frio > 0) { m.mat.emissive.g += .12; m.mat.emissive.b += .32; } if (this.fogo > 0) { m.mat.emissive.r += .3 + Math.sin(G.time * 20) * .1; m.mat.emissive.g += .08; }
     m.g.rotation.set(this.tilt, this.type === 'balao' ? this.ph : this.yaw, this.st === 'tonto' ? Math.sin(G.time * 10) * .15 : 0);
-    if (this.type === 'golem') {
+    if (this.d.malha) desenhaOgro(this, dt); else if (this.type === 'golem') {
       const s = Math.sin(this.ph * 5) * clamp(Math.hypot(this.v.x, this.v.z) / 3, 0, 1); m.lL.rotation.x = s * .6; m.lR.rotation.x = -s * .6;
       let a = s * .4, b = -a, tx = .08;
       if (prep) { a = b = -2.8; tx = -.35; } if (this.st === 'ataca') { a = b = this.kind === 'soco' ? -.5 : -1.2; tx = .6; } if (this.st === 'tonto') { a = b = .3; tx = .5; }
@@ -250,6 +256,7 @@ export function blowShots(c, d) {
 }
 const D = V();
 export function updateShots(dt) {
+  atualizaCaidos(dt);
   for (let i = shots.length - 1; i >= 0; i--) {
     const o = shots[i], P = G.player, s = o.v.length(); o.life -= dt;
     if (o.home && (o.home === P ? P.act?.k !== 'manobra' : o.home.alive)) { D.copy(o.home.c).sub(o.p).normalize(); if (o.friendly || D.dot(o.v) > 0) o.v.addScaledVector(D, s * o.turn * dt).setLength(s); }
@@ -265,4 +272,4 @@ export function updateShots(dt) {
     if (end) { o.fim?.(o); burst(o.p, o.color, 6, 5, .1, .3); G.scene.remove(o.m); o.m.material.dispose(); shots.splice(i, 1); }
   }
 }
-export function clearAll() { for (const e of G.enemies) if (e.alive) e.remove(); G.enemies = []; for (const o of shots) G.scene.remove(o.m); shots.length = 0; }
+export function clearAll() { limpaCaidos(); for (const e of G.enemies) if (e.alive) e.remove(); G.enemies = []; for (const o of shots) G.scene.remove(o.m); shots.length = 0; }

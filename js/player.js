@@ -64,7 +64,7 @@ export class Player {
   }
   reset() {
     this.p.set(0, floorAt(0, -8), -8); this.v.set(0, 0, 0);
-    Object.assign(this, { mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, mana: this.manaMax, manaWait: 0, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0, freia: null, rente: 0, bate: null, espera: 0, cansada: false, fase: 0, pede: false, sobe: 0, desce: 0, mola: 0, leanV: 0, tv: 1, semVoo: false, embala: 0, embalo: 0, tropeco: 0, corda: null, carrega: null, tk: null, magT: 0, bate0: 0, vis: { L: 0, R: 0 }, alvoUso: null, sel0: 0, flareV: 0, flareT: 0, trilho: null, agua: 0, nada: false, molhada: 0, asaM: 0, boia: 0, boiaV: 0, ondaT: 0, nadou: 0, nadoF: 0, braca: 0, sacou: false, rema: 1 });
+    Object.assign(this, { jogada: 0, mode: 'ground', yaw: 0, pitch: 0, roll: 0, speed: 0, spinX: 0, spinY: 0, spinZ: 0, drop: 0, leanX: 0, act: null, hp: 100, fol: this.folMax, mana: this.manaMax, manaWait: 0, foco: 0, inv: 0, guard: 0, buf: 0, ph: 0, flap: 0, folWait: 0, lock: null, shootT: 0, dead: false, walked: 0, atkHeld: false, asaT: 0, alt: 0, turn: 0, stall: 0, queda: 0, beepT: 0, flare: false, wp: 0, aviso: 0, asym: 0, carga: 0, preso: null, lift: 0, treme: 0, girou: 0, contra: 0, contraDe: null, solta: false, lockT: 0, amp: 0, bob: 0, freia: null, rente: 0, bate: null, espera: 0, cansada: false, fase: 0, pede: false, sobe: 0, desce: 0, mola: 0, leanV: 0, tv: 1, semVoo: false, embala: 0, embalo: 0, tropeco: 0, corda: null, carrega: null, tk: null, magT: 0, bate0: 0, vis: { L: 0, R: 0 }, alvoUso: null, sel0: 0, flareV: 0, flareT: 0, trilho: null, agua: 0, nada: false, molhada: 0, asaM: 0, boia: 0, boiaV: 0, ondaT: 0, nadou: 0, nadoF: 0, braca: 0, sacou: false, rema: 1 });
     this.ars.equipa(clamp(G.opt.arma | 0, 0, CONJUNTOS.length - 1), true); this.c.copy(this.p).y += 1;
   }
   get voo() { return G.mode === 'treino' ? 10 : G.voo; }
@@ -310,7 +310,7 @@ export class Player {
     const t = this.target(4.2); this.start({ k: 'agarra', dur: .3 });
     if (!t || t.c.distanceTo(this.c) > t.r + 2.7) return G.toast('Chegue mais perto para agarrar');
     this.yaw = this.faceTo(t); if (t.boss) return G.toast('Pesado demais!', 'ruim');
-    if (!this.spend(ESFORCO.agarra[t.type === 'golem' ? 1 : 0])) return; this.preso = t; t.st = 'preso'; t.t = 3.5; snd('bate'); buzz(25); emit('agarra');
+    if (!this.spend(ESFORCO.agarra[t.type === 'golem' || t.type === 'ogro' ? 1 : 0])) return; this.preso = t; t.st = 'preso'; t.t = 3.5; snd('bate'); buzz(25); emit('agarra');
   }
   solte() { const e = this.preso; this.preso = null; if (e?.alive && e.st === 'preso') { e.st = 'tonto'; e.t = .4; e.v.set(0, 0, 0); } }
 
@@ -347,15 +347,30 @@ export class Player {
         G.stop = .1; G.shake = .3; this.contra = 1.2; this.contraDe = src || null; this.gain(18); this.fol = Math.min(this.folMax, this.fol + 15); this.guard = .1; snd('apara'); buzz(35); G.toast('Aparou!', 'bom'); emit('apara');
         burst(V().copy(this.c).addScaledVector(d, -.8), '#ffe9a0', 18, 9, .1, .4); src?.stun(1.8); return 'aparou';
       }
-      const peso = dmg * (escudo ? ESFORCO.escudo : ESFORCO.bloqueio), cede = this.fol < this.gasto(peso); this.cansa(peso); if (cede) G.toast('Sem fôlego: guarda fraca', 'ruim'); // golpe forte cansa mais, e sem fôlego a guarda deixa passar
-      const passa = (escudo ? 0 : .25) + (cede ? .35 : 0); if (passa) this.hp = Math.max(1, this.hp - dmg * passa); snd('apara'); this.v.addScaledVector(d, escudo ? 2.5 : 5); if (escudo) emit('escudo'); burst(this.c, '#ffe9a0', 6, 5, .08, .3);
+      const peso = Math.min(dmg * (escudo ? ESFORCO.escudo : ESFORCO.bloqueio), escudo ? 22 : 34), cede = this.fol < this.gasto(peso); this.cansa(peso); if (cede) G.toast('Sem fôlego: guarda fraca', 'ruim'); // golpe forte cansa mais, e sem fôlego a guarda deixa passar
+      const passa = (escudo ? 0 : lerp(.25, .12, (this.nivel - 1) / 9)) + (cede ? .35 : 0); // a guarda melhora com o nível
+      if (passa) this.hp = Math.max(1, this.hp - dmg * passa); snd('apara'); this.v.addScaledVector(d, escudo ? 2.5 : 5); if (escudo) emit('escudo'); burst(this.c, '#ffe9a0', 6, 5, .08, .3);
       return 'bloqueou';
     }
     this.solte(); solta(this); this.carga = 0; this.hp -= dmg; this.inv = .8; G.shake = .5; G.combo = 0; snd('dor'); buzz(60); G.flash?.(); burst(this.c, '#ff6a5e', 12, 6, .1, .5);
     if (this.mode === 'fly') this.setMode('hover');
     this.pitch = 0; this.start({ k: 'dor', dur: .38 }); this.v.copy(d).multiplyScalar(9); if (this.air) this.v.y = -2;
-    if (this.hp <= 0) { this.hp = 0; this.dead = true; this.act = null; this.lock = null; this.guard = 0; if (this.air) this.setMode('fall'); G.onDeath?.(); }
-    return 'acertou';
+    this.morre(); return 'acertou';
+  }
+  morre() { if (this.hp > 0 || this.dead) return; this.hp = 0; this.dead = true; this.act = null; this.lock = null; this.guard = 0; if (this.air) this.setMode('fall'); G.onDeath?.(); }
+  // Jogada para longe por um golpe muito forte: sai girando e só se segura se abrir as asas.
+  arremessada(d, cima, longe) {
+    if (G.mode === 'menu') return; this.guard = 0; this.trilho = null; this.setMode('fall'); this.p.y += .1; this.v.set(d.x * longe, cima, d.z * longe); this.jogada = cima > 18 ? 1e-6 : 0; if (this.jogada) { snd('vento'); emit('jogada'); }
+  }
+  rodopia(dt) {
+    if (this.mode !== 'fall') { this.jogada = 0; this.spinX = 0; return emit('recupera'); }
+    const antes = this.jogada; this.jogada += dt; if (!this.act) this.spinX -= dt * 7.5; if (Math.random() < .4) burst(this.c, '#eef6ff', 1, 1, .1, .5, 0);
+    if (!this.dead && antes < .7 && this.jogada >= .7) G.toast('Abra as asas!', 'ruim');
+  }
+  // Bateu no chão sem abrir as asas: quanto mais rápido, mais machuca.
+  espatifa(v) {
+    this.jogada = 0; this.spinX = 0; this.act = null; this.land(true); burst(this.p, '#e9dcc0', 24, 8, .18, .7, 10); wave(V(this.p.x, this.p.y + .1, this.p.z), '#fff2c4', 3.5, .4); snd('meteoro'); G.shake = Math.max(G.shake, .5); if (this.dead) return;
+    const dano = Math.max(0, v - 12) * 1.7; if (dano > 0) { this.hp -= dano; G.flash?.(); snd('dor'); buzz(80); this.morre(); if (!this.dead) G.toast('Caiu de mau jeito', 'ruim'); }
   }
 
   land(hard) {
@@ -380,7 +395,7 @@ export class Player {
     if (this.lock && !this.lock.alive) { this.lock = null; this.lockT = .9; }
     this.lockT -= dt; if (G.opt.trava && !G.opt.olhos && G.mode === 'combate' && !this.lock && !this.solta && !this.dead && this.lockT <= 0) { this.lock = this.pickLock(34, .35); this.lockAuto = true; this.lockT = .3; }
     if (this.buf > 0 && !this.dead) { this.attack(); this.buf -= dt; }
-    this.tensiona(dt); this.alvoUso = this.mode === 'ground' && !this.nada && !this.act && !this.dead && !this.corda ? perto(this) : null;
+    if (this.jogada) this.rodopia(dt); this.tensiona(dt); this.alvoUso = this.mode === 'ground' && !this.nada && !this.act && !this.dead && !this.corda ? perto(this) : null;
 
     if (this.bate) { const b = this.bate, t0 = b.t; b.t += dt; if (t0 <= ARMAR && b.t > ARMAR && b.sobe) { snd('asa'); } if (b.t > ARMAR + PUXAR) { this.bate = null; this.espera = .17; if (this.pede && this.mode === 'hover' && !this.act) this.batida(); this.pede = false; } }
     if (held && drag <= .4 && !I.held.descer && !this.act && !this.dead) this.segurando(dt); else if (!held) this.cansada = false;
@@ -395,7 +410,7 @@ export class Player {
     if (!this.act || this.act.k === 'pouso') this.move(dt, st, held, drag);
 
     const x0 = this.p.x, z0 = this.p.z, y0 = this.p.y;
-    this.alto = this.air && this.p.y > this.teto - 3; if (this.p.y > this.teto && this.v.y > 0) this.v.y *= Math.exp(-10 * dt * (this.p.y - this.teto));
+    this.alto = this.air && this.p.y > this.teto - 3; if (this.p.y > this.teto && this.v.y > 0 && !this.jogada) this.v.y *= Math.exp(-10 * dt * (this.p.y - this.teto));
     this.p.addScaledVector(this.v, dt);
     if (collide(this.p) && this.mode === 'fly' && !this.act) this.speed = damp(this.speed, 11, 5, dt);
     // Voando, a água é piso para roçar. De outro jeito ela entra: o piso é o fundo, até onde dá pé.
@@ -415,7 +430,7 @@ export class Player {
     } else if (this.p.y <= fl) {
       const vy = this.v.y, desce = I.held.descer || (I.held.asa && (I.drag.asa || 0) > .4); this.p.y = fl; this.rente = vy <= 0 && !(I.held.asa && !desce) ? this.rente + dt : 0;
       if (molha && this.act?.k !== 'mergulho') { if (vy < -1 || this.mode === 'fall' || desce || this.rente > .25) { if (this.act?.nome === 'rolamento') this.act = null; this.spinX = 0; mergulha(this, vy); this.mode = 'ground'; this.pitch = 0; this.flare = false; this.freia = null; if (vy < -1) emit('pousa'); } }
-      else if (this.act?.k === 'mergulho') { if (molha) mergulha(this, vy); this.impact(this.act); } else if (this.freia && !this.act && vy < -1 && Math.hypot(this.v.x, this.v.z) > 7) { this.tombo(-vy); } else if (vy < -1 || this.mode === 'fall' || (vy <= 0 && desce) || this.rente > .25) this.land(vy < -18);
+      else if (this.jogada) this.espatifa(-vy); else if (this.act?.k === 'mergulho') { if (molha) mergulha(this, vy); this.impact(this.act); } else if (this.freia && !this.act && vy < -1 && Math.hypot(this.v.x, this.v.z) > 7) { this.tombo(-vy); } else if (vy < -1 || this.mode === 'fall' || (vy <= 0 && desce) || this.rente > .25) this.land(vy < -18);
       this.v.y = Math.max(0, this.v.y);
     } else this.rente = 0;
     this.c.copy(this.p).y += 1; molhaAtor(this, dt); this.braca = Math.max(0, this.braca - dt * 1.3);
@@ -731,7 +746,7 @@ export class Player {
       }
       const gira = angDiff(this.girou, this.yaw) / Math.max(dt, .001); this.roll = damp(this.roll, clamp(-gira * sp * .012, -.32, .32), 8, dt); // entra na curva
       if (held && this.asaT > .1 && !a) { pose = POSES.crouch(); low = -.38; wz = 1.2; wf = -.5; wy = .5; }
-    } else if (m === 'fall') { pose = POSES.jump(); wy = .5; wz = .5; wf = -.5; }
+    } else if (m === 'fall') { pose = this.jogada ? POSES.hurt() : POSES.jump(); wy = .5; wz = .5; wf = this.jogada ? -1.1 : -.5; }
     else {
       // Cada batida empurra o corpo: ele sobe quando a asa desce.
       const cai = m === 'hover' ? !this.flare && this.v.y < -2.5 : this.pitch < -.16 || !!I.held.descer;
